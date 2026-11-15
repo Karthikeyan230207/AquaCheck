@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileText, Upload as UploadIcon } from "lucide-react";
 import ReportInsights from "../../components/ReportInsights";
 import AppShell from "../../components/AppShell";
@@ -9,6 +9,9 @@ import { useAuth } from "../../hooks/useAuth";
 import styles from "./upload.module.css";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const GUEST_ANALYSIS_LIMIT = 2;
+const GUEST_ANALYSIS_COUNT_KEY = "aquacheck.guest-analysis-count.v1";
+const LEGACY_GUEST_TRIAL_KEY = "aquacheck.guest-analysis-used.v1";
 
 async function requestJson(url, options, connectionError) {
   let response;
@@ -53,6 +56,53 @@ export default function UploadPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [processingMessage, setProcessingMessage] = useState("");
+  const [guestAnalysesUsed, setGuestAnalysesUsed] = useState(0);
+  const [trialStatusReady, setTrialStatusReady] = useState(false);
+  const [trialStorageError, setTrialStorageError] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.resolve().then(() => {
+      try {
+        const savedCount = window.localStorage.getItem(GUEST_ANALYSIS_COUNT_KEY);
+        const count = savedCount === null
+          ? window.localStorage.getItem(LEGACY_GUEST_TRIAL_KEY) === "true"
+            ? 1
+            : 0
+          : Number(savedCount);
+        if (mounted) {
+          setGuestAnalysesUsed(
+            Number.isInteger(count) && count >= 0
+              ? Math.min(count, GUEST_ANALYSIS_LIMIT)
+              : GUEST_ANALYSIS_LIMIT,
+          );
+        }
+      } catch {
+        if (mounted) {
+          setTrialStorageError(
+            "Your browser could not save trial status. Enable browser storage or sign in to continue.",
+          );
+        }
+      } finally {
+        if (mounted) setTrialStatusReady(true);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const guestLocked =
+    trialStatusReady &&
+    !authLoading &&
+    !user &&
+    (guestAnalysesUsed >= GUEST_ANALYSIS_LIMIT || Boolean(trialStorageError));
+  const submissionDisabled =
+    isSubmitting ||
+    authLoading ||
+    !trialStatusReady ||
+    (!user &&
+      (guestAnalysesUsed >= GUEST_ANALYSIS_LIMIT || Boolean(trialStorageError)));
 
   function selectFile(selectedFile) {
     if (!selectedFile) return;
@@ -71,6 +121,7 @@ export default function UploadPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submissionDisabled) return;
     if (!file) {
       setError("Choose a PDF or image report to analyze.");
       return;
@@ -135,6 +186,17 @@ export default function UploadPage() {
       if (completedJob.saved_to_history) {
         setSavedReportId(completedJob.report_id);
       }
+      if (!user) {
+        const nextCount = Math.min(guestAnalysesUsed + 1, GUEST_ANALYSIS_LIMIT);
+        setGuestAnalysesUsed(nextCount);
+        try {
+          window.localStorage.setItem(GUEST_ANALYSIS_COUNT_KEY, String(nextCount));
+        } catch {
+          setTrialStorageError(
+            "Your browser could not save trial status. Sign in to continue using AquaCheck.",
+          );
+        }
+      }
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -161,48 +223,75 @@ export default function UploadPage() {
           ranges.
         </p>
 
-        <form aria-busy={isSubmitting} className={styles.uploadForm} onSubmit={handleSubmit}>
-          <label
-            className={`${styles.fileLabel} ${isDragging ? styles.fileLabelDragging : ""}`}
-            htmlFor="report-file"
-            onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }}
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false);
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setIsDragging(false);
-              selectFile(event.dataTransfer.files?.[0]);
-            }}
-          >
-            <span className={styles.fileIcon} aria-hidden="true">
-              <FileText size={22} strokeWidth={2.1} />
-            </span>
-            <span>
-              <strong>{file ? file.name : "Choose or drop a report here"}</strong>
-              <small>PDF, JPG, JPEG, or PNG · scanned reports use OCR</small>
-            </span>
-          </label>
-          <input
-            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-            className={styles.fileInput}
-            disabled={isSubmitting}
-            id="report-file"
-            onChange={(event) => {
-              selectFile(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-            type="file"
-          />
-          <button
-            className={styles.submitButton}
-            disabled={isSubmitting || authLoading}
-            type="submit"
-          >
-            {isSubmitting ? "Analyzing report…" : "Analyze report"}
-          </button>
-        </form>
+        {!authLoading && !user && !guestLocked && trialStatusReady && (
+          <p className={styles.saveNotice}>
+            {GUEST_ANALYSIS_LIMIT - guestAnalysesUsed} free report analysis
+            {GUEST_ANALYSIS_LIMIT - guestAnalysesUsed === 1 ? "" : "es"} remaining before sign-in.
+          </p>
+        )}
+
+        {!guestLocked && (
+          <form aria-busy={isSubmitting} className={styles.uploadForm} onSubmit={handleSubmit}>
+            <label
+              className={`${styles.fileLabel} ${isDragging ? styles.fileLabelDragging : ""}`}
+              htmlFor="report-file"
+              onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }}
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setIsDragging(false);
+                selectFile(event.dataTransfer.files?.[0]);
+              }}
+            >
+              <span className={styles.fileIcon} aria-hidden="true">
+                <FileText size={22} strokeWidth={2.1} />
+              </span>
+              <span>
+                <strong>{file ? file.name : "Choose or drop a report here"}</strong>
+                <small>PDF, JPG, JPEG, or PNG · scanned reports use OCR</small>
+              </span>
+            </label>
+            <input
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              className={styles.fileInput}
+              disabled={submissionDisabled}
+              id="report-file"
+              onChange={(event) => {
+                selectFile(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+              type="file"
+            />
+            <button
+              className={styles.submitButton}
+              disabled={submissionDisabled}
+              type="submit"
+            >
+              {isSubmitting ? "Analyzing report…" : "Analyze report"}
+            </button>
+          </form>
+        )}
+
+        {guestLocked && (
+          <div className={styles.saveNotice} role="status">
+            <strong>
+              {guestAnalysesUsed >= GUEST_ANALYSIS_LIMIT
+                ? "You’ve used your 2 free analyses."
+                : "Sign in to continue."}
+            </strong>
+            <p>
+              {trialStorageError ||
+                "Create a free account or sign in to analyze more reports and save results to your history."}
+            </p>
+            <div className={styles.gateActions}>
+              <Link href="/register" className={styles.btnActionInline}>Create free account</Link>
+              <Link href="/login" className={styles.btnActionInline}>Sign in</Link>
+            </div>
+          </div>
+        )}
 
         {isSubmitting && (
           <p className={styles.processing} role="status" aria-live="polite">

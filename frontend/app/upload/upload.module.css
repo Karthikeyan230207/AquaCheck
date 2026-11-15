@@ -181,6 +181,17 @@
   text-underline-offset: 3px;
 }
 
+.saveNotice p {
+  margin-top: 6px;
+}
+
+.gateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .results {
   margin-top: 32px;
   padding: 26px;

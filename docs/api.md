@@ -63,6 +63,10 @@ analysis result in MongoDB Atlas under the verified user ID. The uploaded report
 itself is not retained. Anonymous jobs return an analysis but do not persist
 it. A saved job result has `saved_to_history: true`.
 
+The upload page allows two successful guest analyses per browser before
+prompting for sign-in. This client-side allowance is stored in browser storage;
+the API itself does not enforce a guest analysis count.
+
 ## Other endpoints
 
 - `GET /` and `GET /api/health` — service health checks.
