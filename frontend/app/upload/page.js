@@ -103,6 +103,22 @@ export default function UploadPage() {
     !trialStatusReady ||
     (!user &&
       (guestAnalysesUsed >= GUEST_ANALYSIS_LIMIT || Boolean(trialStorageError)));
+  const canUseManualAnalysis =
+    !authLoading &&
+    (Boolean(user) || (trialStatusReady && !guestLocked));
+
+  function recordGuestAnalysis() {
+    if (user) return;
+    const nextCount = Math.min(guestAnalysesUsed + 1, GUEST_ANALYSIS_LIMIT);
+    setGuestAnalysesUsed(nextCount);
+    try {
+      window.localStorage.setItem(GUEST_ANALYSIS_COUNT_KEY, String(nextCount));
+    } catch {
+      setTrialStorageError(
+        "Your browser could not save trial status. Sign in to continue using AquaCheck.",
+      );
+    }
+  }
 
   function selectFile(selectedFile) {
     if (!selectedFile) return;
@@ -186,17 +202,7 @@ export default function UploadPage() {
       if (completedJob.saved_to_history) {
         setSavedReportId(completedJob.report_id);
       }
-      if (!user) {
-        const nextCount = Math.min(guestAnalysesUsed + 1, GUEST_ANALYSIS_LIMIT);
-        setGuestAnalysesUsed(nextCount);
-        try {
-          window.localStorage.setItem(GUEST_ANALYSIS_COUNT_KEY, String(nextCount));
-        } catch {
-          setTrialStorageError(
-            "Your browser could not save trial status. Sign in to continue using AquaCheck.",
-          );
-        }
-      }
+      recordGuestAnalysis();
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -306,7 +312,13 @@ export default function UploadPage() {
           </p>
         )}
 
-        {!result && <ReportInsights analysis={null} />}
+        {!result && (
+          <ReportInsights
+            analysis={null}
+            allowManualEntry={canUseManualAnalysis}
+            onManualAnalysisComplete={recordGuestAnalysis}
+          />
+        )}
 
         {result && (
           <AnalysisResult

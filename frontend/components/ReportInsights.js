@@ -124,6 +124,8 @@ export default function ReportInsights({
   analysis,
   reportMetadata = null,
   fileName = "Water_Quality_Report",
+  allowManualEntry = true,
+  onManualAnalysisComplete,
 }) {
   const [viewMode, setViewMode] = useState("sample"); // 'sample' vs 'normal'
   const [selectedParam, setSelectedParam] = useState(null);
@@ -399,7 +401,12 @@ export default function ReportInsights({
   }
 
   if (!hasAnalysis) {
-    return <ManualParameterForm onAnalysis={setManualAnalysis} />;
+    return allowManualEntry ? (
+      <ManualParameterForm
+        onAnalysis={setManualAnalysis}
+        onComplete={onManualAnalysisComplete}
+      />
+    ) : null;
   }
 
   return (
@@ -912,7 +919,7 @@ export default function ReportInsights({
   );
 }
 
-function ManualParameterForm({ onAnalysis }) {
+function ManualParameterForm({ onAnalysis, onComplete }) {
   const [values, setValues] = useState(() =>
     Object.fromEntries(MANUAL_PARAMETERS.map(({ parameter }) => [parameter, ""])),
   );
@@ -944,6 +951,7 @@ function ManualParameterForm({ onAnalysis }) {
         throw new Error(detail || `Analysis failed (${response.status}).`);
       }
       onAnalysis(payload);
+      onComplete?.();
     } catch (requestError) {
       setError(
         requestError instanceof Error
