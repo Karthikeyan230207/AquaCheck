@@ -422,18 +422,21 @@ Charts + Status + Explanation
 
 ### Current MVP support
 
-`POST /api/reports/analyze` queues PDF/image extraction and OCR in spawned
-worker processes managed by the API; the frontend polls the returned job ID
+`POST /api/reports/analyze` queues PDF/image extraction and OCR in independent
+Redis-backed RQ workers; the frontend polls the returned job ID
 and displays the extracted measurements, classifications, score, recommendations, a
 report-driven 3D particle visualization, and an on-demand plain-language
 explanation. The visualization is an illustration based on reported values,
 not a literal view of the water.
 The explanation is generated from the analysis rules when requested. Job state
-is held in API-process memory and is lost on backend restart. The uploaded file is
-processed in memory and is not retained. Scanned PDF pages and uploaded images
+and results are stored in Redis and survive API restarts for a bounded retention
+period. Uploaded bytes remain in the Redis job payload until the job record
+expires; they are not stored in MongoDB. Scanned PDF pages and uploaded images
 are processed with Tesseract OCR. Install the Tesseract executable on the
-backend host and configure `OCR_TESSERACT_CMD` if it is not on `PATH`. See
-[docs/api.md](docs/api.md) for setup and endpoint request/response details.
+backend host and configure `OCR_TESSERACT_CMD` if it is not on `PATH`. Configure
+`REDIS_URL`, then run `python -m app.worker` in a separate backend process; run
+multiple workers to raise simultaneous analysis capacity. See
+[docs/api.md](docs/api.md) for setup, retries, and endpoint details.
 
 Supabase email/password authentication and MongoDB Atlas per-user report
 history are available when configured. Copy the environment templates and set

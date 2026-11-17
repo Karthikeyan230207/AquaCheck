@@ -28,8 +28,13 @@ import {
   X,
   RotateCcw,
 } from "lucide-react";
-import WaterQualityScene from "./WaterQualityScene";
+import dynamic from "next/dynamic";
 import styles from "./ReportInsights.module.css";
+
+const WaterQualityScene = dynamic(() => import("./WaterQualityScene"), {
+  ssr: false,
+  loading: () => <div aria-hidden="true" className={styles.canvasFrame} />,
+});
 
 const LANGUAGES = [
   { code: "en", locale: "en-US", label: "English" },
@@ -37,17 +42,6 @@ const LANGUAGES = [
 ];
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-const MANUAL_PARAMETERS = [
-  { parameter: "pH", unit: "", step: "any" },
-  { parameter: "TDS", unit: "mg/L", step: "any" },
-  { parameter: "Turbidity", unit: "NTU", step: "any" },
-  { parameter: "Total Hardness", unit: "mg/L", step: "any" },
-  { parameter: "Chloride", unit: "mg/L", step: "any" },
-  { parameter: "Fluoride", unit: "mg/L", step: "any" },
-  { parameter: "Nitrate", unit: "mg/L", step: "any" },
-  { parameter: "Iron", unit: "mg/L", step: "any" },
-];
 
 // Everyday explanations for water-test measurements.
 const PARAMETER_DETAILS = {
@@ -124,8 +118,6 @@ export default function ReportInsights({
   analysis,
   reportMetadata = null,
   fileName = "Water_Quality_Report",
-  allowManualEntry = true,
-  onManualAnalysisComplete,
 }) {
   const [viewMode, setViewMode] = useState("sample"); // 'sample' vs 'normal'
   const [selectedParam, setSelectedParam] = useState(null);
@@ -136,10 +128,9 @@ export default function ReportInsights({
   const explanationRequestId = useRef(0);
   const [isDownloading, setIsDownloading] = useState(false);
   const [selectedLang, setSelectedLang] = useState("en");
-  const [manualAnalysis, setManualAnalysis] = useState(null);
   const sceneStickyRef = useRef(null);
 
-  const currentAnalysis = manualAnalysis ?? analysis;
+  const currentAnalysis = analysis;
   const hasAnalysis = Boolean(currentAnalysis?.parameters?.length);
 
   const handleParameterSelect = useCallback((paramName) => {
@@ -400,14 +391,7 @@ export default function ReportInsights({
     }
   }
 
-  if (!hasAnalysis) {
-    return allowManualEntry ? (
-      <ManualParameterForm
-        onAnalysis={setManualAnalysis}
-        onComplete={onManualAnalysisComplete}
-      />
-    ) : null;
-  }
+  if (!hasAnalysis) return null;
 
   return (
     <div className={styles.reportSplitLayout}>
@@ -916,99 +900,5 @@ export default function ReportInsights({
       </details>
 
     </div>
-  );
-}
-
-function ManualParameterForm({ onAnalysis, onComplete }) {
-  const [values, setValues] = useState(() =>
-    Object.fromEntries(MANUAL_PARAMETERS.map(({ parameter }) => [parameter, ""])),
-  );
-  const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setError("");
-    setIsSubmitting(true);
-
-    try {
-      const parameters = MANUAL_PARAMETERS.map(({ parameter, unit }) => ({
-        parameter,
-        value: Number(values[parameter]),
-        unit,
-      }));
-      const response = await fetch(`${API_BASE_URL}/api/analysis/analyze`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ parameters }),
-      });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        const detail = Array.isArray(payload.detail)
-          ? payload.detail.map((issue) => issue.msg).join("; ")
-          : payload.detail;
-        throw new Error(detail || `Analysis failed (${response.status}).`);
-      }
-      onAnalysis(payload);
-      onComplete?.();
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not analyze the entered measurements.",
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  return (
-    <section aria-label="Enter water quality measurements" className={styles.manualEntry}>
-      <div>
-        <span className={styles.pillTag}>MANUAL WATER ANALYSIS</span>
-        <h2 className={styles.actionPlanTitle}>Enter Standard Water Quality Measurements</h2>
-        <p className={styles.intro}>
-          Input laboratory test figures below to generate an instant potability assessment, 3D molecular simulation, and filtration recommendations.
-        </p>
-      </div>
-      <form className={styles.manualForm} onSubmit={handleSubmit}>
-        {MANUAL_PARAMETERS.map(({ parameter, unit, step }) => (
-          <label
-            className={styles.manualField}
-            htmlFor={`manual-${parameter.toLowerCase().replace(/\s+/g, "-")}`}
-            key={parameter}
-          >
-            <span>
-              {parameter}
-              {unit ? ` (${unit})` : ""}
-            </span>
-            <input
-              id={`manual-${parameter.toLowerCase().replace(/\s+/g, "-")}`}
-              name={parameter}
-              onChange={(event) =>
-                setValues((previous) => ({ ...previous, [parameter]: event.target.value }))
-              }
-              required
-              step={step}
-              type="number"
-              value={values[parameter]}
-            />
-          </label>
-        ))}
-        <button
-          className={styles.btnPrimary}
-          disabled={isSubmitting}
-          type="submit"
-        >
-          {isSubmitting ? "Evaluating measurements…" : "Evaluate measurements"}
-        </button>
-      </form>
-      {error ? (
-        <p aria-live="polite" className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-    </section>
   );
 }

@@ -1,12 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { FileText, Upload as UploadIcon } from "lucide-react";
-import ReportInsights from "../../components/ReportInsights";
+import ManualParameterForm from "../../components/ManualParameterForm";
 import AppShell from "../../components/AppShell";
 import { useAuth } from "../../hooks/useAuth";
 import styles from "./upload.module.css";
+
+const ReportInsights = dynamic(() => import("../../components/ReportInsights"), {
+  ssr: false,
+  loading: () => <p className={styles.processing} role="status">Preparing your analysis…</p>,
+});
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const GUEST_ANALYSIS_LIMIT = 2;
@@ -51,6 +57,7 @@ export default function UploadPage() {
   } = useAuth();
   const [file, setFile] = useState(null);
   const [result, setResult] = useState(null);
+  const [manualAnalysis, setManualAnalysis] = useState(null);
   const [error, setError] = useState("");
   const [savedReportId, setSavedReportId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -312,13 +319,14 @@ export default function UploadPage() {
           </p>
         )}
 
-        {!result && (
-          <ReportInsights
-            analysis={null}
-            allowManualEntry={canUseManualAnalysis}
-            onManualAnalysisComplete={recordGuestAnalysis}
+        {!result && !manualAnalysis && canUseManualAnalysis && (
+          <ManualParameterForm
+            onAnalysis={setManualAnalysis}
+            onComplete={recordGuestAnalysis}
           />
         )}
+
+        {!result && manualAnalysis && <ReportInsights analysis={manualAnalysis} />}
 
         {result && (
           <AnalysisResult

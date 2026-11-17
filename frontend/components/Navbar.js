@@ -86,21 +86,15 @@ export default function Navbar() {
           {loading ? (
             <span className={styles.headerStatus}>Checking…</span>
           ) : user ? (
-            <>
-              <span className={styles.userChip} title={user.email}>
-                <UserIcon size={14} strokeWidth={2.2} aria-hidden="true" />
-                <span className={styles.userEmail}>{user.email}</span>
-              </span>
-              <button
-                className={styles.signOutBtn}
-                disabled={signingOut}
-                onClick={handleSignOut}
-                type="button"
-              >
-                <LogOut size={15} strokeWidth={2.2} aria-hidden="true" />
-                {signingOut ? "…" : "Sign out"}
-              </button>
-            </>
+            <button
+              className={styles.signOutBtn}
+              disabled={signingOut}
+              onClick={handleSignOut}
+              type="button"
+            >
+              <LogOut size={15} strokeWidth={2.2} aria-hidden="true" />
+              {signingOut ? "…" : "Sign out"}
+            </button>
           ) : (
             <>
               <Link className={styles.signInLink} href="/login">
@@ -154,7 +148,7 @@ export default function Navbar() {
                 type="button"
               >
                 <LogOut size={16} strokeWidth={2.2} aria-hidden="true" />
-                Sign out ({user.email})
+                Sign out
               </button>
             ) : (
               <div className={styles.mobileAuthRow}>

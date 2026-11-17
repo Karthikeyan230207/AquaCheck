@@ -1,7 +1,7 @@
 .content {
-  width: min(100%, 860px);
+  width: min(100%, 1040px);
   margin: 0 auto;
-  padding: 44px 24px 72px;
+  padding: 48px 28px 80px;
 }
 
 .eyebrow {
@@ -34,8 +34,8 @@
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 14px;
-  margin-top: 32px;
-  padding: 18px;
+  margin-top: 28px;
+  padding: 20px;
   border: 1px solid rgba(147, 219, 255, 0.18);
   border-radius: 18px;
   background: rgba(7, 28, 40, 0.7);
@@ -312,11 +312,13 @@
 
 @media (max-width: 600px) {
   .content {
-    padding: 28px 16px 56px;
+    padding: 28px 16px 52px;
   }
 
   .uploadForm {
     grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 14px;
   }
 
   .submitButton {

@@ -23,13 +23,9 @@ JPEG, or PNG image. The API returns `202 Accepted` and a job identifier; poll
 
 Job status is `queued`, `processing`, `completed`, or `failed`. A completed
 job includes the original analysis response in `result`; a failed job includes
-a user-facing `error` and its HTTP-style status in `error_code`. The in-process
-job manager accepts at most three active jobs, and job state is held in memory:
-a backend restart discards all jobs, and job records expire after one hour.
-PDF extraction and OCR run in spawned worker processes managed by each API
-process. Each API process has an independent job store, so run one API process
-or use sticky routing for both submission and polling. Signed-in jobs can only
-be polled by their owner.
+a user-facing `error` and its HTTP-style status in `error_code`. RQ stores job
+state and results in Redis so they remain available across API restarts and
+between API instances. Signed-in jobs can only be polled by their owner.
 
 The completed `result.analysis.parameters` contains each extracted measurement
 and its classification. The score is unavailable unless at least three values
@@ -46,12 +42,13 @@ controls scanned-page rendering and defaults to `200`. If the OCR executable
 or language data is unavailable, the job fails with an OCR error.
 Uploads are limited to 20 MiB, 20 PDF pages, and images up to 8,000 pixels on
 either side and 25 megapixels total. OCR subprocesses are limited to 20 seconds
-per recognition call, and at most three analysis jobs run concurrently.
-These limits can be adjusted with `MAX_UPLOAD_SIZE_BYTES`, `MAX_PDF_PAGES`,
-`MAX_IMAGE_DIMENSION_PX`, `MAX_IMAGE_PIXELS`, `OCR_TIMEOUT_SECONDS`, and
-`MAX_CONCURRENT_UPLOADS`. Requests exceeding upload size or page/image limits
-return `413 Payload Too Large`; OCR timeouts have job `error_code` 504 and
-worker saturation returns `429 Too Many Requests` (per backend process).
+per recognition call. These limits can be adjusted with `MAX_UPLOAD_SIZE_BYTES`,
+`MAX_PDF_PAGES`, `MAX_IMAGE_DIMENSION_PX`, `MAX_IMAGE_PIXELS`,
+`OCR_TIMEOUT_SECONDS`, and `MAX_CONCURRENT_UPLOADS`. The Redis queue accepts up
+to `MAX_QUEUED_ANALYSIS_JOBS` waiting jobs (default 25); add worker processes to
+increase active analysis concurrency. Requests exceeding upload size or
+page/image limits return `413 Payload Too Large`; a full queue returns
+`429 Too Many Requests` with `Retry-After`.
 Unreadable files are rejected, and reports without supported labeled
 measurements fail with job `error_code` 422 instead of returning an empty
 analysis.
@@ -59,9 +56,10 @@ analysis.
 When the frontend user is signed in, it sends the Supabase access token in an
 `Authorization: Bearer <token>` header. The backend verifies the token with
 Supabase Auth, then saves report metadata, extracted measurements, and the
-analysis result in MongoDB Atlas under the verified user ID. The uploaded report file
-itself is not retained. Anonymous jobs return an analysis but do not persist
-it. A saved job result has `saved_to_history: true`.
+analysis result in MongoDB Atlas under the verified user ID. Uploaded file
+bytes remain in the Redis job payload until its retention expires; they are
+not stored in MongoDB. Anonymous jobs return an analysis but do not persist it.
+A saved job result has `saved_to_history: true`.
 
 The upload page allows two successful guest analyses per browser before
 prompting for sign-in. This client-side allowance is stored in browser storage;
@@ -93,6 +91,35 @@ MongoDB operations use bounded timeouts: `MONGODB_TIMEOUT_MS` (10,000 ms),
 `MONGODB_CONNECT_TIMEOUT_MS` (5,000 ms), and
 `MONGODB_SOCKET_TIMEOUT_MS` (10,000 ms). Database timeouts are surfaced as
 `503 Service Unavailable` errors or failed-job `error_code` 503.
+
+## Redis analysis queue
+
+Set `REDIS_URL` in the backend environment, install `backend/requirements.txt`,
+then run the API and at least one worker as separate processes from `backend/`:
+
+```sh
+docker run --name aquacheck-redis -p 127.0.0.1:6379:6379 \
+  -v aquacheck-redis:/data redis:7-alpine redis-server --appendonly yes
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m app.worker
+```
+
+Run the Redis command once, then run the API and worker commands in separate
+terminals. Set `REDIS_URL=redis://localhost:6379/0` in `backend/.env` for this
+local setup.
+
+Run additional `python -m app.worker` processes or replicas to process more
+reports concurrently. Workers also run RQ's scheduler so retry intervals are
+honored. Failed OCR timeouts and transient database/worker errors are retried
+up to three times with increasing delays; invalid files and reports without
+supported measurements fail immediately. Successful results and non-retryable
+input failures remain available for one hour; retry-exhausted worker failures
+remain for one day. Redis must use
+persistent storage (AOF or equivalent managed Redis persistence) if queued work
+and status must survive a Redis restart. Use a private Redis endpoint, preferably
+TLS for remote connections. Job records retain uploaded bytes for their result
+retention period, so configure Redis access and retention with that data lifetime
+in mind.
 
 Explanations use local rule-based formatting; they do not require Ollama, a
 model download, or a hosted AI service. The explanation describes only the

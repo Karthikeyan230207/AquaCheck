@@ -214,7 +214,9 @@ export default function HistoryContent() {
                         <FileText size={18} />
                       </span>
                       <div>
-                        <h4 className={styles.itemTitle}>{report.filename}</h4>
+                        <h4 className={styles.itemTitle} title={report.filename}>
+                          {report.filename}
+                        </h4>
                         <div className={styles.itemMeta}>
                           <span className={styles.metaSnippet}>
                             <Calendar size={13} />

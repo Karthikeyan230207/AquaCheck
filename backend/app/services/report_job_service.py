@@ -1,11 +1,17 @@
-from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
+from importlib import import_module
 import logging
-from threading import BoundedSemaphore, Lock
-import time
+from threading import BoundedSemaphore
 from typing import Literal
 from uuid import uuid4
+
+from redis import Redis
+from redis.exceptions import RedisError
+from rq import Queue, Retry, get_current_job
+from rq.exceptions import NoSuchJobError
+from rq.job import Job
 
 from app.config.settings import settings
 from app.schemas.report import ReportAnalysisResponse
@@ -14,157 +20,192 @@ from app.schemas.report import ReportAnalysisResponse
 logger = logging.getLogger(__name__)
 JobStatus = Literal["queued", "processing", "completed", "failed"]
 JOB_RETENTION_SECONDS = 60 * 60
-MAX_RETAINED_JOBS = 1000
+FAILED_JOB_RETENTION_SECONDS = 24 * 60 * 60
+RETRY_INTERVALS_SECONDS = [5, 30, 90]
 
 
 class AnalysisJobCapacityError(RuntimeError):
-	"""Raised when the in-process report worker pool has no available slot."""
+	"""Raised when the durable report queue has reached its configured limit."""
 
 
 class AnalysisJobError(Exception):
-	def __init__(self, status_code: int, detail: str) -> None:
+	def __init__(
+		self,
+		status_code: int,
+		detail: str,
+		*,
+		retryable: bool = False,
+	) -> None:
 		super().__init__(detail)
 		self.status_code = status_code
 		self.detail = detail
-
-
-@dataclass
-class _AnalysisJob:
-	job_id: str
-	owner_id: str | None
-	status: JobStatus
-	result: ReportAnalysisResponse | None = None
-	error: str | None = None
-	error_code: int | None = None
-	finished_at: float | None = None
+		self.retryable = retryable
 
 
 @dataclass(frozen=True)
 class AnalysisJobSnapshot:
 	job_id: str
 	status: JobStatus
-	result: ReportAnalysisResponse | None
-	error: str | None
-	error_code: int | None
+	result: ReportAnalysisResponse | None = None
+	error: str | None = None
+	error_code: int | None = None
 
 
-_lock = Lock()
+# This only limits simultaneous API enqueue operations. Analysis capacity is
+# controlled by the number of independently scaled RQ worker processes.
 _slots = BoundedSemaphore(settings.max_concurrent_uploads)
-_executor = ThreadPoolExecutor(
-	max_workers=settings.max_concurrent_uploads,
-	thread_name_prefix="report-analysis",
-)
-_jobs: dict[str, _AnalysisJob] = {}
 
 
-def _prune_jobs(now: float) -> None:
-	finished = sorted(
-		(
-			job
-			for job in _jobs.values()
-			if job.finished_at is not None
-		),
-		key=lambda job: job.finished_at or 0,
-	)
-	for job in finished:
-		if job.finished_at is not None and now - job.finished_at > JOB_RETENTION_SECONDS:
-			_jobs.pop(job.job_id, None)
-
-	finished = sorted(
-		(
-			job
-			for job in _jobs.values()
-			if job.finished_at is not None
-		),
-		key=lambda job: job.finished_at or 0,
-	)
-	while len(_jobs) >= MAX_RETAINED_JOBS and finished:
-		oldest = finished.pop(0)
-		_jobs.pop(oldest.job_id, None)
-
-
-def _snapshot(job: _AnalysisJob) -> AnalysisJobSnapshot:
-	return AnalysisJobSnapshot(
-		job_id=job.job_id,
-		status=job.status,
-		result=job.result,
-		error=job.error,
-		error_code=job.error_code,
+@lru_cache(maxsize=1)
+def get_redis_connection() -> Redis:
+	if not settings.redis_url:
+		raise RuntimeError("REDIS_URL is required for report analysis jobs.")
+	return Redis.from_url(
+		settings.redis_url,
+		decode_responses=False,
+		socket_connect_timeout=5,
+		socket_timeout=5,
+		health_check_interval=30,
 	)
 
 
-def _run_job(
-	job_id: str,
-	worker: Callable[..., ReportAnalysisResponse],
+def get_analysis_queue(connection: Redis | None = None) -> Queue:
+	return Queue(
+		settings.analysis_queue_name,
+		connection=connection or get_redis_connection(),
+		default_timeout=settings.analysis_job_timeout_seconds,
+	)
+
+
+def _execute_analysis_job(
+	worker_module: str,
+	worker_name: str,
 	arguments: tuple[object, ...],
-) -> None:
-	with _lock:
-		job = _jobs.get(job_id)
-		if job is None:
-			_slots.release()
-			return
-		job.status = "processing"
-
+) -> dict[str, object]:
+	"""RQ entry point; return a compact result envelope and retry transient errors."""
+	job = get_current_job()
 	try:
+		worker = getattr(import_module(worker_module), worker_name)
 		result = worker(*arguments)
 	except AnalysisJobError as error:
-		with _lock:
-			job.status = "failed"
-			job.error = error.detail
-			job.error_code = error.status_code
-			job.finished_at = time.monotonic()
-	except Exception:
-		logger.exception("Background report analysis failed (job_id=%s)", job_id)
-		with _lock:
-			job.status = "failed"
-			job.error = "Analysis could not be completed. Please try again."
-			job.error_code = 500
-			job.finished_at = time.monotonic()
-	else:
-		with _lock:
-			job.status = "completed"
-			job.result = result
-			job.finished_at = time.monotonic()
-	finally:
-		_slots.release()
+		if error.retryable:
+			if job is not None:
+				job.meta.update(error=error.detail, error_code=error.status_code)
+				job.save_meta()
+			raise
+		return {
+			"state": "failed",
+			"error": error.detail,
+			"error_code": error.status_code,
+		}
+	return {
+		"state": "completed",
+		"result": result.model_dump(mode="json")
+		if isinstance(result, ReportAnalysisResponse)
+		else result,
+	}
 
 
 def submit_analysis_job(
 	owner_id: str | None,
 	worker: Callable[..., ReportAnalysisResponse],
 	*arguments: object,
+	job_id: str | None = None,
 ) -> AnalysisJobSnapshot:
 	if not _slots.acquire(blocking=False):
-		raise AnalysisJobCapacityError("The report analysis worker pool is full.")
-
-	job = _AnalysisJob(
-		job_id=str(uuid4()),
-		owner_id=owner_id,
-		status="queued",
-	)
-	with _lock:
-		_prune_jobs(time.monotonic())
-		_jobs[job.job_id] = job
+		raise AnalysisJobCapacityError("The report analysis queue is busy.")
 
 	try:
-		_executor.submit(_run_job, job.job_id, worker, arguments)
-	except RuntimeError:
-		with _lock:
-			_jobs.pop(job.job_id, None)
-		_slots.release()
-		raise
+		connection = get_redis_connection()
+		queue = get_analysis_queue(connection)
+		if queue.count >= settings.max_queued_analysis_jobs:
+			raise AnalysisJobCapacityError("The report analysis queue is full.")
 
-	with _lock:
-		return _snapshot(job)
+		resolved_job_id = job_id or str(uuid4())
+		job = queue.enqueue_call(
+			func=_execute_analysis_job,
+			args=(worker.__module__, worker.__name__, arguments),
+			job_id=resolved_job_id,
+			meta={"owner_id": owner_id},
+			retry=Retry(max=len(RETRY_INTERVALS_SECONDS), interval=RETRY_INTERVALS_SECONDS),
+			result_ttl=JOB_RETENTION_SECONDS,
+			failure_ttl=FAILED_JOB_RETENTION_SECONDS,
+			timeout=settings.analysis_job_timeout_seconds,
+		)
+		return _snapshot(job, refresh=False)
+	except AnalysisJobCapacityError:
+		raise
+	except (RedisError, NoSuchJobError, ValueError) as error:
+		logger.exception("Could not enqueue report analysis")
+		raise RuntimeError("The report analysis queue is unavailable.") from error
+	finally:
+		_slots.release()
+
+
+def _snapshot(job: Job, *, refresh: bool = True) -> AnalysisJobSnapshot:
+	if refresh:
+		job.refresh()
+	status_value = job.get_status(refresh=False)
+	status_name = getattr(status_value, "value", str(status_value))
+	meta = job.meta or {}
+
+	if status_name in {"queued", "deferred", "scheduled"}:
+		return AnalysisJobSnapshot(job_id=job.id, status="queued")
+	if status_name == "started":
+		return AnalysisJobSnapshot(job_id=job.id, status="processing")
+	if status_name == "finished":
+		value = job.return_value(refresh=False)
+		if isinstance(value, dict) and value.get("state") == "failed":
+			return AnalysisJobSnapshot(
+				job_id=job.id,
+				status="failed",
+				error=str(value.get("error") or "The report could not be analyzed."),
+				error_code=int(value.get("error_code") or 422),
+			)
+		if isinstance(value, dict) and value.get("state") == "completed":
+			try:
+				result = ReportAnalysisResponse.model_validate(value.get("result"))
+			except Exception:
+				logger.exception("Report analysis job returned an invalid result (job_id=%s)", job.id)
+				return AnalysisJobSnapshot(
+					job_id=job.id,
+					status="failed",
+					error="Analysis could not be completed. Please try again.",
+					error_code=500,
+				)
+			return AnalysisJobSnapshot(job_id=job.id, status="completed", result=result)
+		return AnalysisJobSnapshot(
+			job_id=job.id,
+			status="failed",
+			error="Analysis could not be completed. Please try again.",
+			error_code=500,
+		)
+	if status_name == "failed":
+		return AnalysisJobSnapshot(
+			job_id=job.id,
+			status="failed",
+			error=str(meta.get("error") or "Analysis could not be completed after retries. Please try again."),
+			error_code=int(meta.get("error_code") or 500),
+		)
+	return AnalysisJobSnapshot(
+		job_id=job.id,
+		status="failed",
+		error="Analysis was stopped before it could finish. Please try again.",
+		error_code=500,
+	)
 
 
 def get_analysis_job(
 	job_id: str,
 	owner_id: str | None,
 ) -> AnalysisJobSnapshot | None:
-	with _lock:
-		_prune_jobs(time.monotonic())
-		job = _jobs.get(job_id)
-		if job is None or job.owner_id != owner_id:
-			return None
-		return _snapshot(job)
+	try:
+		job = Job.fetch(job_id, connection=get_redis_connection())
+	except NoSuchJobError:
+		return None
+	except (RedisError, ValueError) as error:
+		logger.exception("Could not fetch report analysis job (job_id=%s)", job_id)
+		raise RuntimeError("The report analysis queue is unavailable.") from error
+	if job.meta.get("owner_id") != owner_id:
+		return None
+	return _snapshot(job)

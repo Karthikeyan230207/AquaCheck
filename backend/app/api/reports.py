@@ -74,7 +74,11 @@ def _database_error(error: Exception) -> HTTPException:
 
 def _save_report(document: dict[str, object]) -> None:
 	collection = get_reports_collection()
-	collection.insert_one(document)
+	collection.replace_one(
+		{"_id": document["_id"], "user_id": document["user_id"]},
+		document,
+		upsert=True,
+	)
 
 
 def _list_reports(
@@ -177,6 +181,7 @@ async def analyze_report(
 	access token is validated with Supabase Auth before it is used as the owner.
 	"""
 	filename, extension, content_type, content = await _read_upload(file)
+	job_id = str(uuid4())
 	try:
 		job = submit_analysis_job(
 			user.user_id if user is not None else None,
@@ -186,6 +191,8 @@ async def analyze_report(
 			content_type,
 			content,
 			user.user_id if user is not None else None,
+			job_id,
+			job_id=job_id,
 		)
 	except AnalysisJobCapacityError as error:
 		raise HTTPException(
@@ -214,6 +221,7 @@ def _analyze_uploaded_report(
 	content_type: str,
 	content: bytes,
 	user_id: str | None,
+	job_id: str,
 ) -> ReportAnalysisResponse:
 	try:
 		if extension == ".pdf":
@@ -227,6 +235,7 @@ def _analyze_uploaded_report(
 		raise AnalysisJobError(
 			status.HTTP_504_GATEWAY_TIMEOUT,
 			"OCR processing exceeded the configured time limit.",
+			retryable=True,
 		) from error
 	except UploadLimitExceededError as error:
 		raise AnalysisJobError(status.HTTP_413_CONTENT_TOO_LARGE, str(error)) from error
@@ -242,7 +251,7 @@ def _analyze_uploaded_report(
 
 	parameters = [WaterParameter.model_validate(item) for item in parsed_parameters]
 	analysis = analyze_parameters(parameters)
-	report_id = str(uuid4())
+	report_id = job_id
 	if user_id is not None:
 		document: dict[str, object] = {
 			"_id": report_id,
@@ -265,6 +274,7 @@ def _analyze_uploaded_report(
 			raise AnalysisJobError(
 				status.HTTP_503_SERVICE_UNAVAILABLE,
 				"Report storage is unavailable. Please try again later.",
+				retryable=True,
 			) from error
 
 	return ReportAnalysisResponse(
@@ -284,7 +294,13 @@ def get_report_analysis_job(
 	job_id: str,
 	user: AuthenticatedUser | None = Depends(get_optional_user),
 ) -> ReportAnalysisJobResponse:
-	job = get_analysis_job(job_id, user.user_id if user is not None else None)
+	try:
+		job = get_analysis_job(job_id, user.user_id if user is not None else None)
+	except RuntimeError as error:
+		raise HTTPException(
+			status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+			detail="The report analysis queue is unavailable.",
+		) from error
 	if job is None:
 		raise HTTPException(status_code=404, detail="Analysis job not found")
 	return ReportAnalysisJobResponse(

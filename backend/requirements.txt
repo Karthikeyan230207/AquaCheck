@@ -9,5 +9,7 @@ pillow
 pytesseract
 pandas
 pymongo
+redis>=5.2,<7
+rq>=2.2,<3
 pytest
 httpx
