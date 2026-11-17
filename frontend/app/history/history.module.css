@@ -199,16 +199,16 @@
   justify-content: center;
   width: 40px;
   height: 40px;
-  border: 1px solid rgba(244, 63, 94, 0.25);
+  border: 1px solid var(--danger-border);
   border-radius: var(--r-md);
-  background: rgba(244, 63, 94, 0.08);
+  background: var(--danger-bg);
   color: #fecdd3;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .deleteButton:hover:not(:disabled) {
-  background: rgba(244, 63, 94, 0.22);
+  background: rgba(244, 63, 94, 0.18);
   border-color: var(--danger);
   color: #ffffff;
   transform: translateY(-1px);

@@ -631,19 +631,17 @@
   min-width: 0;
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
-  border-top: 3px solid var(--border-strong);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 14px 16px;
+  padding: 18px 20px 16px;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .paramCard:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-md);
   border-color: var(--border-strong);
 }
@@ -653,13 +651,13 @@
   box-shadow: 0 0 0 1px var(--primary), var(--shadow-md);
 }
 
-/* ---- Parameter Header (always visible) ---- */
+/* ---- Parameter Header ---- */
 .paramHeader {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .paramHeaderTitle {
@@ -673,14 +671,13 @@
 .paramIcon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   border-radius: var(--r-lg);
   background: rgba(56, 189, 248, 0.08);
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   color: var(--primary);
-  transition: border-color 0.2s ease;
 }
 
 .paramTechnicalName {
@@ -696,86 +693,198 @@
 .paramName {
   margin: 0;
   color: var(--text-strong);
-  font-size: 1rem;
+  font-size: 1.02rem;
   font-weight: 750;
   letter-spacing: -0.015em;
   line-height: 1.3;
 }
 
-/* ---- Big Value Display ---- */
-.paramValueBlock {
+/* ---- Status Chips (Refined, Subtle Color Grading) ---- */
+.statusChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  font-size: 0.72rem;
+  font-weight: 750;
+  white-space: nowrap;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.chipGood {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+
+.chipAttention {
+  background: var(--warning-bg);
+  color: var(--warning);
+  border: 1px solid var(--warning-border);
+}
+
+.chipBad {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+}
+
+.chipNeutral {
+  background: var(--neutral-badge);
+  color: var(--muted);
+  border: 1px solid var(--neutral-badge-border);
+}
+
+/* ---- Reading & Safe Guideline Row ---- */
+.paramValueRow {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 8px 12px;
-  margin-bottom: 9px;
+  gap: 10px;
+  align-items: stretch;
+  margin-bottom: 12px;
+}
+
+.paramValueBlock {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 14px;
   border-radius: var(--r-md);
   background: rgba(5, 18, 30, 0.6);
-  border: 1px solid rgba(148, 163, 184, 0.06);
+  border: 1px solid var(--border);
 }
 
 .paramValueLabel {
   color: var(--muted-2);
-  font-size: 0.72rem;
-  font-weight: 650;
+  font-size: 0.68rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-right: 4px;
+  letter-spacing: 0.05em;
+}
+
+.paramValueNumberWrap {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
 }
 
 .paramValueBig {
-  font-size: 1.3rem;
+  font-size: 1.45rem;
   font-weight: 850;
   letter-spacing: -0.03em;
   line-height: 1;
+  color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
 
 .paramValueUnit {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
 }
 
-.statusChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: var(--r-full);
-  font-size: 0.74rem;
-  font-weight: 750;
-  white-space: nowrap;
+.paramStandardBlock {
+  flex: 1.1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: rgba(5, 18, 30, 0.4);
+  border: 1px solid var(--border);
+}
+
+.paramStandardLabel {
+  color: var(--muted-2);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.paramStandardText {
+  color: var(--primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* ---- Concise Plain English Summary ---- */
+.quickSummaryBox {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 11px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: rgba(6, 20, 32, 0.45);
+  border: 1px solid rgba(163, 181, 193, 0.1);
+}
+
+.summaryLine {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.summaryTag {
   flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cyan);
 }
 
-.chipNeutral {
-  background: rgba(148, 163, 184, 0.12);
-  color: var(--muted);
-  border: 1px solid rgba(148, 163, 184, 0.15);
-}
-
-.paramDescription {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.5;
+.summaryVal {
+  color: var(--text);
+  font-weight: 500;
 }
 
 /* Advice Box */
 .adviceBox {
-  padding: 10px 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 9px 12px;
   border-radius: var(--r-md);
   font-size: 0.82rem;
-  line-height: 1.5;
+  line-height: 1.45;
   margin-bottom: 12px;
-  background: rgba(148, 163, 184, 0.08);
-  border-left: 3px solid var(--border-strong);
   color: var(--text);
 }
 
-.adviceLabel {
+.adviceBoxGood {
+  background: var(--success-bg);
+  border-left: 3px solid var(--success);
+}
+
+.adviceBoxAttention {
+  background: var(--warning-bg);
+  border-left: 3px solid var(--warning);
+}
+
+.adviceBoxBad {
+  background: var(--danger-bg);
+  border-left: 3px solid var(--danger);
+}
+
+.adviceTag {
   color: var(--text-strong);
+  font-weight: 750;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+
+.adviceText {
+  color: var(--text);
+  font-weight: 550;
 }
 
 /* Card Footer */

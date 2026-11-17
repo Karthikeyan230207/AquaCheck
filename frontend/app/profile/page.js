@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LogOut, User, LogIn, History, ArrowRight } from "lucide-react";
 import AppPage from "../../components/AppPage";
 import { useAuth } from "../../hooks/useAuth";
 import { getSupabaseClient } from "../../lib/supabase";
@@ -39,11 +40,13 @@ export default function ProfilePage() {
     }
   }
 
+  const userInitial = user?.email ? user.email.charAt(0).toUpperCase() : "U";
+
   return (
     <AppPage
-      description="Account information and sign-in controls."
+      description="Manage your account session and archived reports."
       eyebrow="ACCOUNT"
-      title="Profile"
+      title="Profile & Settings"
     >
       {loading ? (
         <p>Checking your sign-in status…</p>
@@ -52,25 +55,43 @@ export default function ProfilePage() {
           Could not verify your sign-in status: {authError}
         </p>
       ) : user ? (
-        <>
-          <p>Signed in as</p>
-          <p className={styles.email}>{user.email}</p>
-          <button
-            className={styles.signOutButton}
-            disabled={signingOut}
-            onClick={signOut}
-            type="button"
-          >
-            {signingOut ? "Signing out…" : "Sign out"}
-          </button>
-        </>
+        <div className={styles.profileCard}>
+          <div className={styles.userBadge}>
+            <span className={styles.avatar}>{userInitial}</span>
+            <div className={styles.userInfo}>
+              <span className={styles.userLabel}>Signed In As</span>
+              <span className={styles.email}>{user.email}</span>
+            </div>
+          </div>
+
+          <div className={styles.actionsRow}>
+            <Link href="/history" className={styles.signInButton}>
+              <History size={16} />
+              <span>View Saved Reports</span>
+              <ArrowRight size={14} />
+            </Link>
+
+            <button
+              className={styles.signOutButton}
+              disabled={signingOut}
+              onClick={signOut}
+              type="button"
+            >
+              <LogOut size={15} />
+              <span>{signingOut ? "Signing out…" : "Sign out"}</span>
+            </button>
+          </div>
+        </div>
       ) : (
-        <>
-          <p>You are not signed in.</p>
-          <p>
-            <Link href="/login" className={styles.signInButton}>Sign In</Link>
-          </p>
-        </>
+        <div className={styles.profileCard}>
+          <p>You are currently browsing as a guest.</p>
+          <div className={styles.actionsRow}>
+            <Link href="/login" className={styles.signInButton}>
+              <LogIn size={15} />
+              <span>Sign In to Account</span>
+            </Link>
+          </div>
+        </div>
       )}
       {error && (
         <p className={styles.error} role="alert">

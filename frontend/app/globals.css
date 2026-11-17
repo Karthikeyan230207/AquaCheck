@@ -37,16 +37,18 @@
   --shadow-md: 0 10px 26px rgba(1, 10, 17, 0.28);
   --shadow-sm: 0 4px 12px rgba(1, 10, 17, 0.22);
 
-  /* Standards & Health Indicators — vivid realistic grading */
-  --success: #34d399;
-  --success-bg: rgba(52, 211, 153, 0.14);
-  --success-glow: rgba(52, 211, 153, 0.25);
-  --warning: #fbbf24;
-  --warning-bg: rgba(251, 191, 36, 0.14);
-  --warning-glow: rgba(251, 191, 36, 0.25);
-  --danger: #fb7185;
-  --danger-bg: rgba(251, 113, 133, 0.14);
-  --danger-glow: rgba(251, 113, 133, 0.25);
+  /* Standards & Health Indicators — calm, refined, subtle clinical palette */
+  --success: #6ee7b7;
+  --success-bg: rgba(110, 231, 183, 0.1);
+  --success-border: rgba(110, 231, 183, 0.22);
+  --warning: #fcd34d;
+  --warning-bg: rgba(252, 211, 77, 0.1);
+  --warning-border: rgba(252, 211, 77, 0.22);
+  --danger: #fca5a5;
+  --danger-bg: rgba(252, 165, 165, 0.1);
+  --danger-border: rgba(252, 165, 165, 0.22);
+  --neutral-badge: rgba(148, 163, 184, 0.12);
+  --neutral-badge-border: rgba(148, 163, 184, 0.2);
 
   /* Radii */
   --r-sm: 6px;
@@ -159,6 +161,7 @@ h4 {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 6px;
+}
 
 /* ============================================================
    Shared primitives
@@ -284,8 +287,6 @@ h4 {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-}
-
 }
 
 * {

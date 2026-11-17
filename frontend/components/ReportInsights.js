@@ -43,54 +43,86 @@ const LANGUAGES = [
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-// Everyday explanations for water-test measurements.
+// Everyday explanations for water-test measurements in concise plain words.
 const PARAMETER_DETAILS = {
   pH: {
-    title: "Water's acid balance",
-    simple: "Shows how acidic or alkaline (not acidic) the water is. Very high or low readings can affect taste and pipes.",
-    actionBad: "This result is outside the suggested range. Ask a water-testing lab what it means.",
+    title: "Acid-Base Balance",
+    category: "Chemical Balance",
+    idealRange: "6.5 – 8.5 (Neutral)",
+    whatItIs: "Measures acidity vs. alkalinity.",
+    whyItMatters: "Too acidic eats pipes; too alkaline tastes bitter.",
+    actionGood: "Balanced and safe.",
+    actionBad: "Outside safe range. Use an acid-neutralizing filter.",
     icon: Gauge,
   },
   TDS: {
-    title: "Dissolved salts and minerals",
-    simple: "Counts salts and minerals mixed into the water. High amounts can change its taste.",
-    actionBad: "Ask a water-testing lab whether a home water filter would help.",
+    title: "Dissolved Minerals & Salts",
+    category: "Mineral Content",
+    idealRange: "Under 500 mg/L",
+    whatItIs: "Total dissolved minerals and natural salts.",
+    whyItMatters: "High levels cause white stains and salty taste.",
+    actionGood: "Healthy mineral level.",
+    actionBad: "High minerals. Use an RO (Reverse Osmosis) filter.",
     icon: Layers,
   },
   Turbidity: {
-    title: "Cloudiness",
-    simple: "Tells how cloudy the water is. Cloudiness often comes from tiny particles.",
-    actionBad: "If the water looks cloudy, have it checked before drinking it.",
+    title: "Water Clarity",
+    category: "Physical Quality",
+    idealRange: "Under 1 NTU",
+    whatItIs: "Measures water cloudiness or haze.",
+    whyItMatters: "Cloudy water indicates dirt and can harbor germs.",
+    actionGood: "Crystal clear and clean.",
+    actionBad: "Noticeably cloudy. Use a sediment or carbon filter.",
     icon: Eye,
   },
   "Total Hardness": {
-    title: "Minerals that cause scale",
-    simple: "Measures minerals that can leave white marks on taps, dishes, and kettles.",
-    actionBad: "A water softener may help reduce marks on taps and appliances.",
+    title: "Limescale & Hardness",
+    category: "Mineral Hardness",
+    idealRange: "Under 200 – 300 mg/L",
+    whatItIs: "Dissolved calcium and magnesium minerals.",
+    whyItMatters: "Causes white limescale and stops soap lather.",
+    actionGood: "Soft water; no heavy scale.",
+    actionBad: "Hard water. Use a water softener to protect pipes.",
     icon: Waves,
   },
   Chloride: {
-    title: "Salt in the water",
-    simple: "Measures salt in the water. High amounts can make it taste salty.",
-    actionBad: "Ask a water-testing lab to check why the salt level is high.",
+    title: "Natural Salt Level",
+    category: "Salinity",
+    idealRange: "Under 250 mg/L",
+    whatItIs: "Natural salt dissolved from soil and rock.",
+    whyItMatters: "High salt causes salty taste and pipe rust.",
+    actionGood: "Low salt, clean taste.",
+    actionBad: "High salt detected. An RO filter removes salt.",
     icon: Droplets,
   },
   Fluoride: {
-    title: "Fluoride for healthy teeth",
-    simple: "A small amount helps protect teeth. Too much over time can leave marks on teeth.",
-    actionBad: "Ask a dentist or water-testing lab what this result means, especially for children.",
+    title: "Dental Fluoride",
+    category: "Dental Health",
+    idealRange: "0.5 – 1.0 mg/L",
+    whatItIs: "Natural mineral for tooth enamel strength.",
+    whyItMatters: "Protects teeth, but excess stains children's teeth.",
+    actionGood: "Safe level for dental health.",
+    actionBad: "Too high for young children. Use an alumina or RO filter.",
     icon: Smile,
   },
   Nitrate: {
-    title: "Nitrate from soil and fertilizer",
-    simple: "Can get into water from fertilizer or waste. High amounts can be harmful, especially to babies.",
-    actionBad: "Do not use this water for baby formula. Ask a water-testing lab what to do.",
+    title: "Fertilizer & Waste Runoff",
+    category: "Agricultural Runoff",
+    idealRange: "Under 45 mg/L",
+    whatItIs: "Runoff from crop fertilizers or septic waste.",
+    whyItMatters: "Hazardous for infants under 6 months.",
+    actionGood: "Safe. Zero dangerous runoff.",
+    actionBad: "Do not give to infants. Install an RO or ion filter.",
     icon: Sprout,
   },
   Iron: {
-    title: "Iron that can leave rust marks",
-    simple: "Can give water a metal taste and leave orange-brown marks on sinks and clothes.",
-    actionBad: "Check for rusty pipes and ask a water-testing lab what to do.",
+    title: "Rust & Metallic Iron",
+    category: "Trace Metals",
+    idealRange: "Under 0.3 mg/L",
+    whatItIs: "Trace metal from soil or rusting pipes.",
+    whyItMatters: "Causes metallic coin taste and orange-brown stains.",
+    actionGood: "Clear with no metallic taste.",
+    actionBad: "High iron. Install an iron removal filter.",
     icon: Wrench,
   },
 };
@@ -549,8 +581,12 @@ export default function ReportInsights({
             {currentAnalysis.parameters.map((param) => {
               const info = PARAMETER_DETAILS[param.parameter] || {
                 title: param.parameter,
-                simple: "This test checks for this substance or quality in the water.",
-                actionBad: "Ask a water-testing lab what this result means.",
+                category: "General Analyte",
+                idealRange: formatRange(param.reference_minimum, param.reference_maximum, param.unit),
+                whatItIs: "This test checks for this substance or physical quality in your water sample.",
+                whyItMatters: "Standard water quality analyte compared against recognized health and aesthetic guidelines.",
+                actionGood: "Measured result is within acceptable baseline guidelines.",
+                actionBad: "Ask a certified water-testing professional what this result means for your area.",
                 icon: Droplets,
               };
               const isGood = param.status === "within_range";
@@ -570,7 +606,7 @@ export default function ReportInsights({
                   key={param.parameter}
                   className={`${styles.paramCard} ${isSelected ? styles.paramCardActive : ""}`}
                 >
-                  {/* Always-visible header */}
+                  {/* Header */}
                   <div className={styles.paramHeader}>
                     <div className={styles.paramHeaderTitle}>
                       <span className={styles.paramIcon}>
@@ -578,11 +614,21 @@ export default function ReportInsights({
                       </span>
                       <div>
                         <h4 className={styles.paramName}>{info.title}</h4>
-                        <span className={styles.paramTechnicalName}>{param.parameter}</span>
+                        <span className={styles.paramTechnicalName}>
+                          {param.parameter} · {info.category}
+                        </span>
                       </div>
                     </div>
                     <span
-                      className={`${styles.statusChip} ${styles.chipNeutral}`}
+                      className={`${styles.statusChip} ${
+                        isBad
+                          ? styles.chipBad
+                          : isAttention
+                            ? styles.chipAttention
+                            : isGood
+                              ? styles.chipGood
+                              : styles.chipNeutral
+                      }`}
                     >
                       {isBad ? (
                         <CircleX size={13} strokeWidth={2.4} />
@@ -597,29 +643,60 @@ export default function ReportInsights({
                     </span>
                   </div>
 
-                  {/* Always-visible value display */}
-                  <div className={styles.paramValueBlock}>
-                    <span className={styles.paramValueLabel}>Measured</span>
-                    <strong className={styles.paramValueBig}>
-                      {param.value != null ? param.value : "—"}
-                    </strong>
-                    <span className={styles.paramValueUnit}>{param.unit || ""}</span>
+                  {/* Measured Reading & Safe Standard Row */}
+                  <div className={styles.paramValueRow}>
+                    <div className={styles.paramValueBlock}>
+                      <span className={styles.paramValueLabel}>Your Reading</span>
+                      <div className={styles.paramValueNumberWrap}>
+                        <strong className={styles.paramValueBig}>
+                          {param.value != null ? param.value : "—"}
+                        </strong>
+                        <span className={styles.paramValueUnit}>{param.unit || ""}</span>
+                      </div>
+                    </div>
+                    <div className={styles.paramStandardBlock}>
+                      <span className={styles.paramStandardLabel}>Safe Guideline</span>
+                      <strong className={styles.paramStandardText}>
+                        {info.idealRange || formatRange(param.reference_minimum, param.reference_maximum, param.unit)}
+                      </strong>
+                    </div>
                   </div>
 
-                  {/* Description & advice */}
-                  <p className={styles.paramDescription}>{info.simple}</p>
-                  {isBad || isAttention || param.status === "unavailable" ? (
-                    <div className={styles.adviceBox}>
-                      <strong className={styles.adviceLabel}>
-                        {param.status === "unavailable" ? "Note:" : "What to do:"}
-                      </strong>{" "}
-                      <span>
-                        {param.status === "unavailable"
-                          ? "No numeric result was found, so this parameter was not assessed."
-                          : info.actionBad}
-                      </span>
+                  {/* Quick Plain-English Summary */}
+                  <div className={styles.quickSummaryBox}>
+                    <div className={styles.summaryLine}>
+                      <span className={styles.summaryTag}>What it is:</span>
+                      <span className={styles.summaryVal}>{info.whatItIs || info.simple}</span>
                     </div>
-                  ) : null}
+                    <div className={styles.summaryLine}>
+                      <span className={styles.summaryTag}>Why it matters:</span>
+                      <span className={styles.summaryVal}>{info.whyItMatters}</span>
+                    </div>
+                  </div>
+
+                  {/* Concise Status & Next step */}
+                  <div
+                    className={`${styles.adviceBox} ${
+                      isBad
+                        ? styles.adviceBoxBad
+                        : isAttention
+                          ? styles.adviceBoxAttention
+                          : styles.adviceBoxGood
+                    }`}
+                  >
+                    <strong className={styles.adviceTag}>
+                      {isGood ? "✓ Status:" : isBad ? "⚠ Action:" : "ℹ Note:"}
+                    </strong>{" "}
+                    <span className={styles.adviceText}>
+                      {param.status === "unavailable"
+                        ? "Not evaluated."
+                        : isGood
+                          ? info.actionGood
+                          : info.actionBad}
+                    </span>
+                  </div>
+
+                  {/* 3D Highlight Button */}
                   <button
                     type="button"
                     className={`${styles.btnChipSm} ${isSelected ? styles.btnChipSmActive : ""}`}
@@ -627,7 +704,7 @@ export default function ReportInsights({
                     title="Highlight this parameter in the 3D water simulation"
                   >
                     <Microscope size={13} strokeWidth={2.2} />
-                    <span>{isSelected ? "Remove 3D highlight" : "Highlight in 3D"}</span>
+                    <span>{isSelected ? "Remove 3D highlight" : "Explore in 3D"}</span>
                   </button>
                 </div>
               );

@@ -151,7 +151,16 @@ def explain_analysis(analysis: AnalysisResult, lang: str = "en") -> str:
 				finding = template.format(status=status_word)
 				if p.value is not None:
 					unit = f" {p.unit}" if p.unit else ""
-					finding = f"{finding} The result was {p.value:g}{unit}."
+					if language == "ta":
+						finding = f"{finding} இதன் அளவு {p.value:g}{unit} ஆக பதிவாகியுள்ளது."
+					elif language == "es":
+						finding = f"{finding} El resultado fue de {p.value:g}{unit}."
+					elif language == "hi":
+						finding = f"{finding} इसका परिणाम {p.value:g}{unit} दर्ज किया गया।"
+					elif language == "fr":
+						finding = f"{finding} Le résultat était de {p.value:g}{unit}."
+					else:
+						finding = f"{finding} The result was {p.value:g}{unit}."
 				findings.append(finding)
 
 	if findings:

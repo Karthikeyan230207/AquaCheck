@@ -1,33 +1,121 @@
+.profileCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.userBadge {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  background: rgba(5, 18, 30, 0.55);
+  border: 1px solid var(--border);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-full);
+  background: var(--grad-primary);
+  color: #04222f;
+  font-weight: 800;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.userInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.userLabel {
+  color: var(--muted-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
 .email {
-  margin-top: 4px;
-  color: #9feeff;
+  color: var(--text-strong);
+  font-size: 0.96rem;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 
+.actionsRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
 .signOutButton {
-  min-height: 44px;
-  margin-top: 18px;
-  padding: 0 16px;
-  border: 1px solid rgba(152, 221, 255, 0.22);
-  border-radius: 10px;
-  background: linear-gradient(135deg, rgba(75, 199, 255, 0.18), rgba(87, 101, 255, 0.08));
-  color: #ecfbff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: var(--r-md);
+  background: rgba(248, 113, 113, 0.08);
+  color: #fecdd3;
   cursor: pointer;
   font: inherit;
+  font-size: 0.86rem;
   font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+.signOutButton:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: var(--danger);
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
 .signOutButton:disabled {
   cursor: wait;
-  opacity: 0.7;
+  opacity: 0.6;
+}
+
+.signInButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: var(--r-md);
+  background: var(--grad-primary);
+  color: #031422;
+  font-weight: 750;
+  font-size: 0.88rem;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+  transition: all 0.15s ease;
+}
+
+.signInButton:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.38);
 }
 
 .error {
-  margin-top: 12px;
-  color: #ffd7d2;
-  font-size: 13px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: #fecdd3;
+  font-size: 0.86rem;
   overflow-wrap: anywhere;
 }
-
-.signInButton { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 18px; border-radius: 10px; background: linear-gradient(135deg, #38bdf8 0%, #2dd4bf 100%); color: #031422; font-weight: 750; font-size: 0.86rem; text-decoration: none; margin-top: 10px; transition: all 0.15s ease; } .signInButton:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(56, 189, 248, 0.32); }
