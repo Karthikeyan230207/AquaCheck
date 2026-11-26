@@ -50,6 +50,9 @@ def parse_parameters(text: str) -> list[dict[str, float | str | None]]:
 		return []
 
 	lines = [line.strip() for line in text.splitlines()]
+	observed_table_parameters = _parse_observed_result_table(lines)
+	if observed_table_parameters:
+		return observed_table_parameters
 	delimited_rows = [line.split("|") for line in lines if "|" in line]
 	if delimited_rows:
 		header_index = next(
@@ -244,6 +247,67 @@ def parse_parameters(text: str) -> list[dict[str, float | str | None]]:
 				break
 	return found
 
+
+
+def _parse_observed_result_table(
+	lines: list[str],
+) -> list[dict[str, float | str | None]]:
+	"""Parse vertically extracted Parameter / Unit / Observed Result / Reference Range tables."""
+	normalized = [line.strip() for line in lines if line.strip()]
+	header_index = next(
+		(
+			index
+			for index in range(len(normalized) - 3)
+			if tuple(value.casefold() for value in normalized[index : index + 4])
+			== ("parameter", "unit", "observed result", "reference range")
+		),
+		None,
+	)
+	if header_index is None:
+		return []
+
+	rows: list[dict[str, float | str | None]] = []
+	index = header_index + 4
+	while index + 3 < len(normalized):
+		row_name = normalized[index].casefold()
+		canonical_name = next(
+			(
+				name
+				for name, aliases in _PARAMETER_ALIASES.items()
+				if any(
+					row_name == alias.casefold()
+					or row_name.startswith(alias.casefold() + " (")
+					for alias in aliases
+				)
+			),
+			None,
+		)
+		if canonical_name is None:
+			index += 1
+			continue
+
+		unit = normalized[index + 1]
+		observed_result = normalized[index + 2]
+		value_match = re.fullmatch(_RESULT_PATTERN, observed_result, re.IGNORECASE)
+		if value_match is None:
+			index += 1
+			continue
+
+		row: dict[str, float | str | None] = {
+			"parameter": canonical_name,
+			"value": (
+				float(value_match.group(1).replace(",", "."))
+				if value_match.group(1) is not None
+				else None
+			),
+			"unit": "" if unit == "-" else re.sub(r"\\s+", "", unit),
+		}
+		if value_match.group(2) is not None:
+			row["reported_value"] = value_match.group(2).upper()
+		rows.append(row)
+		index += 4
+
+	return rows
 
 def _parse_raw_end_rows(text: str) -> list[dict[str, float | str | None]]:
 	"""Parse OCR'd tables where each parameter has separate Raw and End readings."""
