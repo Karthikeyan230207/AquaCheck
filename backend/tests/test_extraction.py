@@ -684,3 +684,29 @@ Method / remarks
 		{"parameter": "Nitrate", "value": 52.0, "unit": "mg/L"},
 		{"parameter": "Iron", "value": 0.65, "unit": "mg/L"},
 	]
+
+
+def test_parameter_parser_extracts_inline_ocr_lab_table_rows() -> None:
+	text = """\\
+CHEMICAL EXAMINATION REPORT
+TEST OBSERVATIONS
+pH : 8.1 6.5-8.5 6.5-8.5
+TDS mg/L 420 500 / 2000 500 / 2000
+Turbidity NTU 0.6 1 / 5 1 / 5
+Total Hardness mg/L 185 200 / 600 200 / 600
+Chloride mg/L 190 250 / 1000 250 / 1000
+Fluoride mg/L 0.5 1.0 / 1.5 1.0 / 1.5
+Nitrate mg/L 12 45 / 45 45 / 45
+Iron mg/L 0.08 0.3 / 1.0 0.3 / 1.0
+"""
+	params = parse_parameters(text)
+	assert {item["parameter"]: item["value"] for item in params} == {
+		"pH": 8.1,
+		"TDS": 420.0,
+		"Turbidity": 0.6,
+		"Total Hardness": 185.0,
+		"Chloride": 190.0,
+		"Fluoride": 0.5,
+		"Nitrate": 12.0,
+		"Iron": 0.08,
+	}
