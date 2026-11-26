@@ -137,7 +137,9 @@ Linux (including WSL or Render) when automatic delayed retries are needed.
 
 Use Render's Docker runtime with `backend/Dockerfile` and Docker context
 `backend`. The image installs the native Tesseract executable and English
-language data; `pytesseract` alone is not enough to perform OCR.
+language data. For Render's native Python runtime, `backend/apt.txt` lists the
+same system packages for installation at build time; `pytesseract` alone is not
+enough to perform OCR.
 
 Deploy two services from the same repository and branch using that Dockerfile:
 
