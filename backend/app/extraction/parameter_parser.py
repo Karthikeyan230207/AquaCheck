@@ -273,7 +273,7 @@ def _parse_inline_result_rows(
 			continue
 		for alias, canonical_name in aliases:
 			match = re.match(
-				rf"^\\s*{re.escape(alias)}(?![A-Za-z])\\s*[:=|]?\\s*(.*)$",
+				rf"^\s*{re.escape(alias)}(?![A-Za-z])\s*[:=|]?\s*(.*)$",
 				line,
 				re.IGNORECASE,
 			)
@@ -281,15 +281,15 @@ def _parse_inline_result_rows(
 				continue
 			remainder = match.group(1)
 			unit_match = re.match(
-				r"^(mg\\s*/\\s*L|µg\\s*/\\s*L|μg\\s*/\\s*L|ug\\s*/\\s*L|NTU|ppm)\\b\\s*",
+				r"^(mg\s*/\s*L|µg\s*/\s*L|μg\s*/\s*L|ug\s*/\s*L|NTU|ppm)\b\s*",
 				remainder,
 				re.IGNORECASE,
 			)
-			unit = re.sub(r"\\s+", "", unit_match.group(1)) if unit_match else ""
+			unit = re.sub(r"\s+", "", unit_match.group(1)) if unit_match else ""
 			if unit_match:
 				remainder = remainder[unit_match.end():]
 			else:
-				remainder = re.sub(r"^[-–—]\\s*", "", remainder)
+				remainder = re.sub(r"^[-–—]\s*", "", remainder)
 			value_match = re.match(_RESULT_PATTERN, remainder, re.IGNORECASE)
 			if value_match is None:
 				continue
@@ -362,7 +362,7 @@ def _parse_observed_result_table(
 				if value_match.group(1) is not None
 				else None
 			),
-			"unit": "" if unit == "-" else re.sub(r"\\s+", "", unit),
+			"unit": "" if unit == "-" else re.sub(r"\s+", "", unit),
 		}
 		if value_match.group(2) is not None:
 			row["reported_value"] = value_match.group(2).upper()
