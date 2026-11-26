@@ -25,13 +25,22 @@ export default function ManualParameterForm({ onAnalysis, onComplete }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
-    setIsSubmitting(true);
-    try {
-      const parameters = MANUAL_PARAMETERS.map(({ parameter, unit }) => ({
+
+    const parameters = MANUAL_PARAMETERS
+      .filter(({ parameter }) => values[parameter].trim() !== "")
+      .map(({ parameter, unit }) => ({
         parameter,
         value: Number(values[parameter]),
         unit,
       }));
+
+    if (parameters.length < 3) {
+      setError("Enter at least 3 water quality parameters.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
       const response = await fetch(`${API_BASE_URL}/api/analysis/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -61,7 +70,7 @@ export default function ManualParameterForm({ onAnalysis, onComplete }) {
         <span className={styles.pillTag}>MANUAL WATER ANALYSIS</span>
         <h2 className={styles.actionPlanTitle}>Enter Standard Water Quality Measurements</h2>
         <p className={styles.intro}>
-          Input laboratory test figures below to generate an instant potability assessment, 3D molecular simulation, and filtration recommendations.
+          Enter at least 3 laboratory test figures below to generate an instant potability assessment, 3D molecular simulation, and filtration recommendations.
         </p>
       </div>
       <form className={styles.manualForm} onSubmit={handleSubmit}>
@@ -76,7 +85,6 @@ export default function ManualParameterForm({ onAnalysis, onComplete }) {
               id={`manual-${parameter.toLowerCase().replace(/\s+/g, "-")}`}
               name={parameter}
               onChange={(event) => setValues((previous) => ({ ...previous, [parameter]: event.target.value }))}
-              required
               step={step}
               type="number"
               value={values[parameter]}

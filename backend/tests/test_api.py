@@ -662,6 +662,20 @@ def test_analysis_rejects_unknown_parameter() -> None:
 	assert response.status_code == 422
 
 
+def test_analysis_requires_three_parameters() -> None:
+	response = client.post(
+		"/api/analysis/analyze",
+		json={
+			"parameters": [
+				{"parameter": "pH", "value": 7.0, "unit": ""},
+				{"parameter": "TDS", "value": 320, "unit": "mg/L"},
+			]
+		},
+	)
+
+	assert response.status_code == 422
+
+
 def test_analysis_endpoint_returns_statuses_and_score_method() -> None:
 	response = client.post(
 		"/api/analysis/analyze",

@@ -63,7 +63,7 @@ const features = [
   {
     icon: Languages,
     title: "2 languages",
-    description: "Explanations in English, हिंदी, தமிழ், Español, and Français.",
+    description: "Explanations in English, தமிழ்",
   },
   {
     icon: Droplets,

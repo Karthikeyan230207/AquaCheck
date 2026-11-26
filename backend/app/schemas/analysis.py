@@ -11,7 +11,7 @@ ParameterStatus = Literal["within_range", "attention", "outside_range", "unavail
 class AnalysisRequest(BaseModel):
 	model_config = ConfigDict(extra="forbid")
 
-	parameters: list[WaterParameter] = Field(min_length=1, max_length=100)
+	parameters: list[WaterParameter] = Field(min_length=3, max_length=100)
 
 
 class AnalyzedParameter(WaterParameter):

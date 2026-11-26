@@ -152,7 +152,6 @@ export default function HistoryContent() {
             <Link href="/login" className={styles.btnPrimary}>
               <LogIn size={16} />
               <span>Sign In to Account</span>
-              <ArrowRight size={15} />
             </Link>
             <Link href="/register" className={styles.btnSecondary}>
               <span>Create Account</span>
