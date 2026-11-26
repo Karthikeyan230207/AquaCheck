@@ -88,13 +88,44 @@ def tesseract_ocr(image_data: bytes) -> str:
 					(round(width * scale), round(height * scale)),
 					image_module.Resampling.LANCZOS,
 				)
-			config = "--oem 3 --psm 11"
-			text = pytesseract.image_to_string(
+			# PSM 11 is useful for sparse text, but can separate table columns.
+			# Compare it with PSM 6, which treats the page as a uniform text block,
+			# and keep the pass that recognises more AquaCheck parameter labels.
+			psm11_text = pytesseract.image_to_string(
 				ocr_image,
 				lang=settings.ocr_language,
-				config=config,
+				config="--oem 3 --psm 11",
 				timeout=settings.ocr_timeout_seconds,
 			)
+			psm6_text = pytesseract.image_to_string(
+				ocr_image,
+				lang=settings.ocr_language,
+				config="--oem 3 --psm 6",
+				timeout=settings.ocr_timeout_seconds,
+			)
+			parameter_labels = (
+				r"(?<![A-Za-z])pH(?![A-Za-z])",
+				r"(?<![A-Za-z])TDS(?![A-Za-z])",
+				r"turbidity",
+				r"total\\s+hardness",
+				r"chloride",
+				r"fluoride",
+				r"nitrate",
+				r"iron",
+			)
+			def recognized_parameter_count(candidate: str) -> int:
+				return sum(
+					1
+					for pattern in parameter_labels
+					if re.search(pattern, candidate, re.IGNORECASE)
+				)
+			text = (
+				psm6_text
+				if recognized_parameter_count(psm6_text)
+				> recognized_parameter_count(psm11_text)
+				else psm11_text
+			)
+			config = "--oem 3 --psm 11"
 			if re.search(r"(?<![A-Za-z])pH(?![A-Za-z])", text, re.IGNORECASE) is None:
 				label_column = ocr_image.crop(
 					(
