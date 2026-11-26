@@ -593,3 +593,94 @@ def test_two_column_key_value_table_extraction() -> None:
 	assert found_map["Nitrate"] == 14.5
 	assert found_map["Fluoride"] == 0.6
 	assert found_map["Iron"] == 0.15
+
+
+
+def test_parameter_parser_extracts_vertical_observed_result_reference_table() -> None:
+	text = """\\
+REGIONAL WATER ANALYSIS CENTRE
+PHYSICO-CHEMICAL TEST RESULTS
+Parameter
+
+Unit
+
+Observed Result
+
+Reference Range
+
+pH
+
+-
+
+6.1
+
+6.5–8.5
+
+TDS
+
+mg/L
+
+980
+
+500 / 2000
+
+Turbidity
+
+NTU
+
+3.2
+
+1/5
+
+Total Hardness
+
+mg/L
+
+410
+
+200 / 600
+
+Chloride
+
+mg/L
+
+380
+
+250 / 1000
+
+Fluoride
+
+mg/L
+
+1.3
+
+1.0 / 1.5
+
+Nitrate
+
+mg/L
+
+52
+
+45 / 45
+
+Iron
+
+mg/L
+
+0.65
+
+0.3 / 1.0
+
+Method / remarks
+"""
+	assert parse_parameters(text) == [
+		{"parameter": "pH", "value": 6.1, "unit": ""},
+		{"parameter": "TDS", "value": 980.0, "unit": "mg/L"},
+		{"parameter": "Turbidity", "value": 3.2, "unit": "NTU"},
+		{"parameter": "Total Hardness", "value": 410.0, "unit": "mg/L"},
+		{"parameter": "Chloride", "value": 380.0, "unit": "mg/L"},
+		{"parameter": "Fluoride", "value": 1.3, "unit": "mg/L"},
+		{"parameter": "Nitrate", "value": 52.0, "unit": "mg/L"},
+		{"parameter": "Iron", "value": 0.65, "unit": "mg/L"},
+	]
