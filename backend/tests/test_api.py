@@ -60,6 +60,18 @@ class FakeReportsCollection:
 	def insert_one(self, document: dict[str, object]) -> None:
 		self.documents[str(document["_id"])] = deepcopy(document)
 
+	def replace_one(
+		self,
+		filter_document: dict[str, object],
+		document: dict[str, object],
+		upsert: bool = False,
+	):
+		doc_id = str(filter_document["_id"])
+		if doc_id in self.documents or upsert:
+			self.documents[doc_id] = deepcopy(document)
+			return SimpleNamespace(matched_count=1, upserted_id=None)
+		return SimpleNamespace(matched_count=0, upserted_id=None)
+
 	def find(self, filter_document: dict[str, object], projection) -> FakeCursor:
 		self.find_filters.append(filter_document)
 		documents = [

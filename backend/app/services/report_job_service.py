@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib import import_module
 import logging
+from threading import RLock
 from threading import BoundedSemaphore
 from typing import Literal
 from uuid import uuid4
@@ -22,6 +23,9 @@ JobStatus = Literal["queued", "processing", "completed", "failed"]
 JOB_RETENTION_SECONDS = 60 * 60
 FAILED_JOB_RETENTION_SECONDS = 24 * 60 * 60
 RETRY_INTERVALS_SECONDS = [5, 30, 90]
+
+_in_memory_jobs: dict[str, tuple[AnalysisJobSnapshot, str | None]] = {}
+_in_memory_jobs_lock = RLock()
 
 
 class AnalysisJobCapacityError(RuntimeError):
@@ -116,12 +120,20 @@ def submit_analysis_job(
 		raise AnalysisJobCapacityError("The report analysis queue is busy.")
 
 	try:
-		connection = get_redis_connection()
-		queue = get_analysis_queue(connection)
-		if queue.count >= settings.max_queued_analysis_jobs:
-			raise AnalysisJobCapacityError("The report analysis queue is full.")
-
 		resolved_job_id = job_id or str(uuid4())
+		try:
+			connection = get_redis_connection()
+			queue = get_analysis_queue(connection)
+			if queue.count >= settings.max_queued_analysis_jobs:
+				raise AnalysisJobCapacityError("The report analysis queue is full.")
+		except (RedisError, RuntimeError, ValueError):
+			return _submit_in_memory_job(
+				resolved_job_id,
+				owner_id,
+				worker,
+				*arguments,
+			)
+
 		job = queue.enqueue_call(
 			func=_execute_analysis_job,
 			args=(worker.__module__, worker.__name__, arguments),
@@ -140,6 +152,41 @@ def submit_analysis_job(
 		raise RuntimeError("The report analysis queue is unavailable.") from error
 	finally:
 		_slots.release()
+
+
+def _submit_in_memory_job(
+	job_id: str,
+	owner_id: str | None,
+	worker: Callable[..., ReportAnalysisResponse],
+	*arguments: object,
+) -> AnalysisJobSnapshot:
+	try:
+		result = worker(*arguments)
+	except AnalysisJobError as error:
+		snapshot = AnalysisJobSnapshot(
+			job_id=job_id,
+			status="failed",
+			error=error.detail,
+			error_code=error.status_code,
+		)
+	except Exception as error:
+		logger.exception("In-process report analysis failed (job_id=%s)", job_id)
+		snapshot = AnalysisJobSnapshot(
+			job_id=job_id,
+			status="failed",
+			error="Analysis could not be completed. Please try again.",
+			error_code=500,
+		)
+	else:
+		snapshot = AnalysisJobSnapshot(
+			job_id=job_id,
+			status="completed",
+			result=result,
+		)
+
+	with _in_memory_jobs_lock:
+		_in_memory_jobs[job_id] = (snapshot, owner_id)
+	return snapshot
 
 
 def _snapshot(job: Job, *, refresh: bool = True) -> AnalysisJobSnapshot:
@@ -199,6 +246,12 @@ def get_analysis_job(
 	job_id: str,
 	owner_id: str | None,
 ) -> AnalysisJobSnapshot | None:
+	with _in_memory_jobs_lock:
+		in_memory_job = _in_memory_jobs.get(job_id)
+	if in_memory_job is not None:
+		snapshot, stored_owner_id = in_memory_job
+		return snapshot if stored_owner_id == owner_id else None
+
 	try:
 		job = Job.fetch(job_id, connection=get_redis_connection())
 	except NoSuchJobError:

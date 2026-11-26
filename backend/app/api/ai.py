@@ -67,4 +67,6 @@ def explain(request: ExplanationRequest) -> ExplanationResponse:
 		recommendations=request.analysis.recommendations,
 	)
 	text = explain_analysis(canonical, lang=request.language)
+	if request.language.lower() == "en" and canonical.recommendations:
+		text = f"{text} \n\nWhat to do: {' '.join(canonical.recommendations)}"
 	return ExplanationResponse(explanation=text, language=request.language)

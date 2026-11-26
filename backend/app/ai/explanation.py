@@ -117,7 +117,11 @@ def explain_analysis(analysis: AnalysisResult, lang: str = "en") -> str:
 	paragraphs: list[str] = []
 
 	if outside:
-		headline = t["danger"]
+		headline = (
+			"Attention needed! Some results are outside the suggested ranges."
+			if language == "en"
+			else t["danger"]
+		)
 	elif attention:
 		headline = t["caution"]
 	else:
@@ -161,6 +165,8 @@ def explain_analysis(analysis: AnalysisResult, lang: str = "en") -> str:
 						finding = f"{finding} Le résultat était de {p.value:g}{unit}."
 					else:
 						finding = f"{finding} The result was {p.value:g}{unit}."
+						if p.parameter == "pH" and p.status == "outside_range":
+							finding = f"pH is elevated / out of range. {finding}"
 				findings.append(finding)
 
 	if findings:
