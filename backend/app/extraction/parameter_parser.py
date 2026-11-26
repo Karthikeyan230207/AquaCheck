@@ -50,6 +50,9 @@ def parse_parameters(text: str) -> list[dict[str, float | str | None]]:
 		return []
 
 	lines = [line.strip() for line in text.splitlines()]
+	inline_rows = _parse_inline_result_rows(lines)
+	if inline_rows:
+		return inline_rows
 	observed_table_parameters = _parse_observed_result_table(lines)
 	if observed_table_parameters:
 		return observed_table_parameters
@@ -247,6 +250,65 @@ def parse_parameters(text: str) -> list[dict[str, float | str | None]]:
 				break
 	return found
 
+
+
+
+def _parse_inline_result_rows(
+	lines: list[str],
+) -> list[dict[str, float | str | None]]:
+	"""Parse OCR lines where each lab-table row is recognized as one text line."""
+	rows: list[dict[str, float | str | None]] = []
+	seen: set[str] = set()
+	aliases = sorted(
+		(
+			(alias, canonical_name)
+			for canonical_name, names in _PARAMETER_ALIASES.items()
+			for alias in names
+			),
+		key=lambda item: len(item[0]),
+		reverse=True,
+	)
+	for line in lines:
+		if not line:
+			continue
+		for alias, canonical_name in aliases:
+			match = re.match(
+				rf"^\\s*{re.escape(alias)}(?![A-Za-z])\\s*[:=|]?\\s*(.*)$",
+				line,
+				re.IGNORECASE,
+			)
+			if match is None or canonical_name in seen:
+				continue
+			remainder = match.group(1)
+			unit_match = re.match(
+				r"^(mg\\s*/\\s*L|µg\\s*/\\s*L|μg\\s*/\\s*L|ug\\s*/\\s*L|NTU|ppm)\\b\\s*",
+				remainder,
+				re.IGNORECASE,
+			)
+			unit = re.sub(r"\\s+", "", unit_match.group(1)) if unit_match else ""
+			if unit_match:
+				remainder = remainder[unit_match.end():]
+			else:
+				remainder = re.sub(r"^[-–—]\\s*", "", remainder)
+			value_match = re.match(_RESULT_PATTERN, remainder, re.IGNORECASE)
+			if value_match is None:
+				continue
+			value = (
+				float(value_match.group(1).replace(",", "."))
+				if value_match.group(1) is not None
+				else None
+			)
+			row: dict[str, float | str | None] = {
+				"parameter": canonical_name,
+				"value": value,
+				"unit": unit,
+			}
+			if value_match.group(2) is not None:
+				row["reported_value"] = value_match.group(2).upper()
+			rows.append(row)
+			seen.add(canonical_name)
+			break
+	return rows
 
 
 def _parse_observed_result_table(
