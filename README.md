@@ -1,587 +1,254 @@
-# 💧 AquaCheck
+# 💧 AquaCheck – Smart Water Quality Analyzer
 
-### Intelligent Water Quality Report Analysis Platform
+AquaCheck is a web-based platform that helps users understand water quality reports by extracting measurements, comparing them against configured reference standards, and presenting the results through visualizations and simple explanations.
 
-AquaCheck is a software platform that transforms complex **water quality reports** into clear, understandable, and actionable insights.
+Instead of manually interpreting technical laboratory reports, users can upload a PDF or image and receive a structured analysis of the recognized water quality parameters.
 
-Users can upload a water quality report in **PDF or image format**, and AquaCheck extracts the available parameters, validates and analyzes the data against selected reference standards, visualizes the results, and provides easy-to-understand explanations.
-
-The platform combines **document processing, OCR, data analytics, rule-based water quality assessment, and open-source AI** to simplify the interpretation of water quality reports.
+> **Note:** AquaCheck provides an informational screening of the measurements recognized in a report. It is not a certified laboratory test or a guarantee that water is safe to drink.
 
 ---
 
-## 🚀 Problem
+## 🎯 Problem Statement
 
-Water quality reports often contain technical parameters, numerical values, units, and reference limits that can be difficult for ordinary users to understand.
+Water quality reports contain technical parameters, numerical values, measurement units, and reference limits.
 
-A user may receive a report containing values such as:
-
-```text
-pH          : 7.8
-TDS         : 320 mg/L
-Hardness    : 180 mg/L
-Chloride    : 120 mg/L
-```
-
-However, simply displaying these numbers does not clearly communicate:
-
-* What each parameter means
-* Whether the reported value is within the selected reference range
-* Which parameters require attention
-* How the results have changed over time
-* What the overall report indicates
-
-AquaCheck addresses this gap by converting technical report data into a structured and understandable digital analysis.
-
----
-
-## 💡 Our Solution
-
-AquaCheck follows a simple workflow:
-
-```text
-Water Quality Report
-        ↓
-   Upload PDF/Image
-        ↓
-   Text / Table Extraction
-        ↓
-       OCR if needed
-        ↓
- Parameter Identification
-        ↓
- Data Validation & Normalization
-        ↓
- AquaCheck Analysis Engine
-        ↓
- Reference Standard Comparison
-        ↓
- Results & Visualization
-        ↓
- AI-Powered Explanation
-        ↓
- Recommendations & History
-```
-
-The core water-quality assessment is performed using a **deterministic analysis engine**, while the AI layer is used to explain the technical results in a more understandable form.
-
----
-
-# ✨ Key Features
-
-## 📄 1. Water Quality Report Upload
-
-Users can upload water quality reports in supported formats such as:
-
-* PDF
-* JPG
-* PNG
-* Scanned documents
-
----
-
-## 🔍 2. Automatic Data Extraction
-
-AquaCheck extracts available water-quality information from uploaded reports.
-
-Potential parameters include:
-
-* pH
-* TDS
-* Turbidity
-* Total Hardness
-* Chloride
-* Fluoride
-* Nitrate
-* Iron
-* Other available parameters
-
-The system is designed to handle both digitally generated and scanned reports.
-
----
-
-## 🧠 3. Intelligent Parameter Processing
-
-Extracted information is converted into structured data.
-
-Example:
-
-```json
-{
-  "parameter": "pH",
-  "value": 7.8,
-  "unit": null
-}
-```
-
-The processing pipeline performs:
-
-* Data cleaning
-* Unit normalization
-* Parameter identification
-* Type validation
-* Missing-value handling
-
----
-
-## 📊 4. Water Quality Analysis
-
-AquaCheck compares extracted values against the selected reference standards.
-
-Example:
-
-```text
-Parameter : pH
-Value     : 8.7
-Reference : 6.5 – 8.5
-
-Result    : Above Reference Range
-```
-
-The analysis engine is designed to provide consistent and reproducible results rather than relying on an AI model to make the underlying numerical decision.
-
----
-
-## 🧾 5. Rule-Based Explanation
-
-AquaCheck formats each reported measurement, status, and reference range into a concise plain-language explanation. It runs immediately on the backend without a downloaded model or external AI service.
+For ordinary users, understanding these results can be difficult.
 
 For example:
 
-### Technical Result
+```text
+Parameter     Value       Reference Range
+------------------------------------------
+pH            7.8         6.5 – 8.5
+TDS           650 mg/L    500 mg/L
+Iron          0.5 mg/L    0.3 mg/L
+```
+
+Users may struggle to understand:
+- What each parameter represents.
+- Whether a measurement is within its reference range.
+- Which measurements need attention.
+- What the overall analysis indicates.
+- How their results compare with previous reports.
+
+AquaCheck aims to make these reports easier to interpret.
+
+---
+
+## 💡 Solution
+
+AquaCheck converts uploaded water quality reports into structured measurements and understandable analysis.
+
+### How it works
 
 ```text
-pH = 8.7
-Status = Above Reference Range
+        Water Quality Report
+                 |
+                 ▼
+          Upload PDF / Image
+                 |
+                 ▼
+          Document Processing
+                 |
+                 ▼
+       Text Extraction / OCR
+                 |
+                 ▼
+        Parameter Extraction
+                 |
+                 ▼
+        Data Validation
+                 |
+                 ▼
+       Reference Range Analysis
+                 |
+                 ▼
+          Score Calculation
+                 |
+                 ▼
+       Recommendations & Explanation
+                 |
+                 ▼
+       Visual Report & History
 ```
 
-### Explanation
+---
 
-> The reported pH is above the selected reference range, indicating that the sample is more alkaline than the reference value.
+## ✨ Key Features
 
-The explanation reuses the deterministic analysis results; it does not make new water-safety claims.
+### 1. Report Upload
+- Upload water quality reports in PDF, JPG, JPEG, and PNG formats.
+- Validate uploaded file types and contents.
+- Apply file-size, page-count, and image-dimension limits.
+
+### 2. Text Extraction and OCR
+- Extract embedded text from digital PDFs using PyMuPDF.
+- Use Tesseract OCR for scanned PDF pages and uploaded images.
+- Extract readable water quality measurements from supported reports.
+
+### 3. Parameter Identification
+Recognizes supported water quality parameters, including:
+
+- pH
+- TDS
+- Turbidity
+- Total Hardness
+- Chloride
+- Fluoride
+- Nitrate
+- Iron
+
+Extracted measurements are converted into structured data for further processing.
+
+### 4. Rule-Based Water Quality Analysis
+
+The analysis engine compares recognized values against the reference ranges configured in the application.
+
+Each parameter receives one of the following classifications:
+
+| Status | Meaning |
+|---|---|
+| Within Range | Measurement is within the configured reference range. |
+| Attention | Measurement is outside the preferred range but within the configured permissible range. |
+| Outside Range | Measurement is outside the configured permissible limits. |
+| Unavailable | A value or applicable reference range is unavailable. |
+
+### 5. Overall Score Calculation
+
+AquaCheck calculates an overall score using the available parameter classifications.
+
+| Classification | Score |
+|---|---:|
+| Within Range | 100 |
+| Attention | 50 |
+| Outside Range | 0 |
+
+The overall score is the mean of the available parameter scores. At least three scoreable parameters are required to calculate it.
+
+This score is an application-defined screening indicator, not an official drinking-water safety rating.
+
+### 6. Understandable Explanations
+- Generate plain-language explanations from the analysis results.
+- Provide explanations in supported languages, including English and Tamil in the frontend.
+- Display recommendations based on recognized measurements.
+- Use deterministic, rule-based formatting rather than requiring a hosted LLM or downloaded language model.
+
+### 7. Interactive Visualizations
+- Display water quality results through visual report components.
+- Use Three.js to render an interactive 3D water-glass visualization.
+- Represent recognized parameters through visual particles.
+- Explore parameter details and their classifications.
+
+The 3D visualization is illustrative and does not represent the actual physical appearance or composition of the water sample.
+
+### 8. Authentication and Report History
+- Supabase Authentication for user registration and login.
+- MongoDB Atlas for storing report metadata, extracted measurements, and analysis results.
+- User-specific report history.
+- View previous reports and their analysis.
+- Delete saved reports.
+
+Uploaded report files are processed for analysis; their original file contents are not stored in MongoDB Atlas.
+
+### 9. Background Report Processing
+- Redis-backed job queue using RQ.
+- Process report extraction and analysis through separate worker processes.
+- Track job states such as queued, processing, completed, and failed.
+- Support multiple workers for increased processing concurrency.
 
 ---
 
+## 🛠️ Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Next.js | Frontend application |
+| React | User interface |
+| CSS Modules / CSS | Styling and responsive layouts |
+| Python | Backend processing |
+| FastAPI | REST API development |
+| MongoDB Atlas | Report data and history |
+| Supabase Auth | User authentication |
+| PyMuPDF | PDF text extraction |
+| Tesseract OCR | Scanned document and image text recognition |
+| Pillow | Image processing |
+| Pandas | Score calculation and data processing |
+| Pydantic | Data validation and schemas |
+| Redis | Background job storage and queue |
+| RQ | Background report-processing workers |
+| Three.js | Interactive 3D visualization |
+| Lucide React | Interface icons |
+| Git & GitHub | Version control |
+
 ---
 
-## 📚 7. Report History
-
-Users can maintain a history of their uploaded reports.
-
-This enables:
-
-* Previous report viewing
-* Historical comparison
-* Parameter trend analysis
-* Long-term monitoring
-
----
-
-## 🔐 8. Secure User Accounts
-
-AquaCheck uses **Supabase Authentication** for user management.
-
-Each user's reports and analysis data are stored in **MongoDB Atlas** under
-the user ID verified by the backend. The Atlas connection string is kept
-server-side and report queries are scoped to that identity.
-
----
-
-# 🏗️ System Architecture
+## 🏗️ System Architecture
 
 ```text
-                         ┌──────────────────────┐
-                         │        USER          │
-                         └──────────┬───────────┘
-                                    │
-                                    ▼
-                         ┌──────────────────────┐
-                         │    Next.js Frontend  │
-                         │                      │
-                         │ Analysis reports     │
-                         │ Upload               │
-                         │ Reports              │
-                         │ Charts               │
-                         └──────────┬───────────┘
-                                    │
-                                    ▼
-                         ┌──────────────────────┐
-                         │    FastAPI Backend   │
-                         └──────────┬───────────┘
-                                    │
-                    ┌───────────────┼────────────────┐
-                    │               │                │
-                    ▼               ▼                ▼
-             ┌────────────┐  ┌────────────┐  ┌──────────────┐
-             │ PDF        │  │ OCR        │  │ Data         │
-             │ Extraction │  │ Processing │  │ Processing   │
-             └─────┬──────┘  └─────┬──────┘  └──────┬───────┘
-                   │               │                 │
-                   └───────────────┼─────────────────┘
-                                   ▼
-                         ┌──────────────────────┐
-                         │ Parameter Processing │
-                         └──────────┬───────────┘
-                                    │
-                                    ▼
-                         ┌──────────────────────┐
-                         │ AquaCheck Analysis   │
-                         │ Engine               │
-                         │                      │
-                         │ Standards            │
-                         │ Rules                │
-                         │ Scoring              │
-                         └──────────┬───────────┘
-                                    │
-                         ┌──────────┴───────────┐
-                         │                      │
-                         ▼                      ▼
-                ┌─────────────────┐
-                │ MongoDB Atlas   │
-                │ Saved reports   │
-                │ and analysis    │
-                └─────────────────┘
-                         ┌─────────────────┐
-                         │ Supabase Auth   │
-                         │ Identity only   │
-                         └────────┬────────┘
-                                  │
-                                  ▼
-                         ┌─────────────────┐
-                         │ FastAPI verifies│
-                         │ access tokens   │
-                         └────────┬────────┘
-                                  │
-                                  └───────────┐
-                                   ▼
-                         ┌──────────────────────┐
-                         │   AquaCheck Result   │
-                         │                      │
-                         │ Analysis             │
-                         │ Visualization        │
-                         │ Explanation          │
-                         └──────────────────────┘
+                 USER
+                   |
+                   ▼
+          NEXT.JS FRONTEND
+                   |
+                   ▼
+            FASTAPI BACKEND
+                   |
+       ┌───────────┼────────────┐
+       |           |            |
+       ▼           ▼            ▼
+  PDF Processing  Image OCR   Authentication
+  (PyMuPDF)       (Tesseract)  (Supabase)
+       |           |            |
+       └───────────┼────────────┘
+                   |
+                   ▼
+          PARAMETER EXTRACTION
+                   |
+                   ▼
+           DATA VALIDATION
+                   |
+                   ▼
+          ANALYSIS ENGINE
+                   |
+        ┌──────────┴───────────┐
+        |                      |
+        ▼                      ▼
+  Reference Rules       Score Calculation
+        |                      |
+        └──────────┬───────────┘
+                   |
+                   ▼
+         EXPLANATION ENGINE
+                   |
+                   ▼
+          RESULTS & REPORTS
+                   |
+        ┌──────────┴───────────┐
+        |                      |
+        ▼                      ▼
+    MongoDB Atlas         Frontend
+   Report History       Visualizations
 ```
+
+Redis and RQ handle background report-analysis jobs separately from the API process.
 
 ---
 
-# 🛠️ Technology Stack
+## 🔐 Security and Data Handling
 
-| Technology                    | Purpose                                              |
-| ----------------------------- | ---------------------------------------------------- |
-| **Next.js**                   | Frontend web application                             |
-| **React**                     | Interactive UI components                            |
-| **CSS**                       | Responsive and customized interface                  |
-| **FastAPI**                   | Python backend and REST APIs                         |
-| **Python**                    | Data processing and rule-based analysis              |
-| **Supabase Auth**             | Email/password identity and access tokens            |
-| **MongoDB Atlas**             | Managed cloud database for report analysis history   |
-| **PyMuPDF**                   | PDF text extraction                                  |
-| **Tesseract / EasyOCR**       | OCR for scanned reports                              |
-| **Pandas**                    | Data cleaning and transformation                     |
-| **Pydantic**                  | Data validation                                      |
-| **Rule-based explanation**    | Immediate, deterministic result summaries            |
-| **Recharts**                  | Data visualization                                   |
-| **Git & GitHub**              | Version control and collaboration                    |
+- Supabase is used for authentication.
+- The backend verifies Supabase access tokens.
+- MongoDB credentials remain on the backend.
+- Saved reports are associated with the verified user ID.
+- Report history queries are restricted to the authenticated user.
+- Uploaded files are validated before processing.
+- File size, page count, image dimensions, and OCR execution time are limited.
+
+
+## ⚠️ Disclaimer
+
+AquaCheck is intended to help users understand the measurements presented in water quality reports.
+
+Its results depend on the information successfully extracted and the reference standards configured in the application. It does not test for every possible contaminant and must not replace professional laboratory testing or qualified water-safety advice.
 
 ---
-
-# 📁 Project Structure
-
-```text
-AquaCheck/
-│
-├── frontend/                  # Next.js application
-│   ├── public/
-│   └── src/
-│       ├── app/
-│       ├── components/
-│       ├── hooks/
-│       ├── lib/
-│       └── styles/
-│
-├── backend/                   # FastAPI + Python
-│   ├── app/
-│   │   ├── api/
-│   │   ├── extraction/
-│   │   ├── analysis/
-│   │   ├── ai/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   └── config/
-│   │
-│   └── tests/
-│
-├── supabase/
-│   ├── migrations/
-│   └── seed.sql
-│
-├── datasets/
-│   ├── sample_reports/
-│   ├── extracted_data/
-│   └── test_cases/
-│
-├── docs/
-│   ├── architecture.md
-│   ├── api.md
-│   ├── database.md
-│   └── project-flow.md
-│
-├── .gitignore
-├── README.md
-└── LICENSE
-```
-
----
-
-# 🔄 Data Processing Pipeline
-
-AquaCheck processes a report through multiple stages.
-
-### Step 1 — Upload
-
-```text
-PDF / Image
-```
-
-### Step 2 — Document Processing
-
-```text
-PDF
- ↓
-PyMuPDF
-
-Scanned Image
- ↓
-OCR
-```
-
-### Step 3 — Parameter Extraction
-
-```text
-Raw Text
- ↓
-Parameter Parser
- ↓
-Structured Parameters
-```
-
-### Step 4 — Validation
-
-```text
-Structured Data
- ↓
-Pydantic
- ↓
-Validated Data
-```
-
-### Step 5 — Normalization
-
-```text
-Different formats / units
- ↓
-Standardized representation
-```
-
-### Step 6 — Analysis
-
-```text
-Parameter
-   +
-Value
-   +
-Unit
-   ↓
-Reference Standard
-   ↓
-Comparison
-```
-
-### Step 7 — AI Explanation
-
-```text
-Analysis Result
-      ↓
-Rule-Based Formatter
-      ↓
-Natural Language Explanation
-```
-
-### Step 8 — Visualization
-
-```text
-Analysis
-   ↓
-Analysis report
-   ↓
-Charts + Status + Explanation
-```
-
-### Current MVP support
-
-`POST /api/reports/analyze` queues PDF/image extraction and OCR in independent
-Redis-backed RQ workers; the frontend polls the returned job ID
-and displays the extracted measurements, classifications, score, recommendations, a
-report-driven 3D particle visualization, and an on-demand plain-language
-explanation. The visualization is an illustration based on reported values,
-not a literal view of the water.
-The explanation is generated from the analysis rules when requested. Job state
-and results are stored in Redis and survive API restarts for a bounded retention
-period. Uploaded bytes remain in the Redis job payload until the job record
-expires; they are not stored in MongoDB. Scanned PDF pages and uploaded images
-are processed with Tesseract OCR. Install the Tesseract executable on the
-backend host and configure `OCR_TESSERACT_CMD` if it is not on `PATH`. Configure
-`REDIS_URL`, then run `python -m app.worker` in a separate backend process; run
-multiple workers to raise simultaneous analysis capacity. See
-[docs/api.md](docs/api.md) for setup, retries, and endpoint details.
-
-Supabase email/password authentication and MongoDB Atlas per-user report
-history are available when configured. Copy the environment templates and set
-the backend Atlas/Supabase credentials and frontend public Supabase/API URLs
-as described in [docs/database.md](docs/database.md). The API verifies each
-Supabase access token and only returns or saves reports for that authenticated
-user. Atlas stores analysis results and report metadata, not uploaded report
-files. Atlas hosts the managed database; the frontend and API still need their
-own web hosting.
-
----
-
-# 🧠 AquaCheck Intelligence
-
-AquaCheck separates **analysis** from its **plain-language explanation**.
-
-```text
-                AQUACHECK INTELLIGENCE
-                         │
-             ┌───────────┴───────────┐
-             │                       │
-       ANALYSIS ENGINE       EXPLANATION
-             │                    │
-       Rule-based logic     Rule-based summary
-             │                    │
-       Standards comparison      │
-             └───────────┬────────┘
-                         ▼
-                  Final User Result
-```
-
-This architecture keeps the numerical assessment and its explanation deterministic and consistent.
-
----
-
-# 🎯 Target Users
-
-AquaCheck is designed for anyone who receives or manages water-quality reports, including:
-
-* 🏠 Households
-* 🏢 Apartments and residential communities
-* 🏫 Schools and colleges
-* 🏨 Hotels
-* 🍽️ Restaurants
-* 🏥 Institutions
-* 🏢 Offices
-* 🏭 Businesses
-* 💧 Water management teams
-* 🏘️ Property and facility managers
-
-The platform is not restricted to a specific income group or type of water user.
-
----
-
-# 🌟 Key Advantages
-
-### 📄 Report-Centric
-
-Works from existing water-quality reports rather than requiring specialized hardware.
-
-### 🧠 Explainable Analysis
-
-The core assessment uses explicit comparison and analysis rules.
-
-### 🧾 Instant Rule-Based Explanations
-
-Formats structured analysis results directly, with no model startup, inference wait, or external AI service.
-
-### 📊 Data Visualization
-
-Converts numerical report information into understandable visual representations.
-
-### 🔐 Secure Data Management
-
-Uses Supabase Authentication for identity and MongoDB Atlas for saved report
-data. The API checks each access token and filters reports by the verified user.
-
-### 📈 Historical Tracking
-
-Allows users to understand changes across multiple reports.
-
-### ♻️ Scalable Architecture
-
-The modular architecture allows additional parameters, report formats and analysis capabilities to be added later.
-
----
-
-
-# 🔒 Data & AI Design Principles
-
-AquaCheck follows these principles:
-
-1. **The AI model should not be the sole source of numerical decisions.**
-2. **Extracted values should be validated before analysis.**
-3. **Reference standards should be explicitly identified.**
-4. **AI-generated explanations should be based on structured analysis results.**
-5. **User reports should be protected through authentication and database security.**
-6. **The system should clearly distinguish measured values from interpretations.**
-
----
-
-# 📌 Project Status
-
-> 🚧 **AquaCheck is currently under active development.**
-
-The project architecture and technology stack are being implemented incrementally, beginning with the frontend, backend, Supabase integration, report processing pipeline, and water-quality analysis engine.
-
----
-
-# 🤝 Contributing
-
-Contributions and suggestions are welcome.
-
-```bash
-# Clone the repository
-git clone <repository-url>
-
-# Move into the project
-cd AquaCheck
-
-# Create a feature branch
-git checkout -b feature/your-feature
-
-# Make your changes
-git add .
-
-# Commit
-git commit -m "Add: your feature"
-
-# Push
-git push origin feature/your-feature
-```
-
-Create a pull request after completing your changes.
-
----
-
-# 📄 License
-
-This project is currently developed for educational and research purposes.
-
-License details will be added as the project progresses.
-
----
-
-## 💧 AquaCheck
-
-### **Understand Your Water. Understand Your Report.**
