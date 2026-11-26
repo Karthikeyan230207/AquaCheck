@@ -107,7 +107,7 @@ def tesseract_ocr(image_data: bytes) -> str:
 				r"(?<![A-Za-z])pH(?![A-Za-z])",
 				r"(?<![A-Za-z])TDS(?![A-Za-z])",
 				r"turbidity",
-				r"total\\s+hardness",
+				r"total\s+hardness",
 				r"chloride",
 				r"fluoride",
 				r"nitrate",
