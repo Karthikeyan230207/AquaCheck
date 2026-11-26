@@ -14,6 +14,13 @@ ParameterName = Literal[
 	"Fluoride",
 	"Nitrate",
 	"Iron",
+	"Sulphate",
+	"Cadmium",
+	"Arsenic",
+	"Lead",
+	"Copper",
+	"Total Coliform",
+	"Residual Chlorine",
 ]
 
 _PARAMETER_NAMES = {
@@ -26,6 +33,16 @@ _PARAMETER_NAMES = {
 	"fluoride": "Fluoride",
 	"nitrate": "Nitrate",
 	"iron": "Iron",
+	"sulphate": "Sulphate",
+	"sulfate": "Sulphate",
+	"cadmium": "Cadmium",
+	"arsenic": "Arsenic",
+	"lead": "Lead",
+	"copper": "Copper",
+	"total coliform": "Total Coliform",
+	"coliform": "Total Coliform",
+	"residual chlorine": "Residual Chlorine",
+	"total residual chlorine": "Residual Chlorine",
 }
 
 
@@ -35,6 +52,7 @@ class WaterParameter(BaseModel):
 	parameter: ParameterName
 	value: float | None = Field(default=None, allow_inf_nan=False)
 	unit: str = Field(default="", max_length=30)
+	reported_value: str | None = Field(default=None, max_length=30)
 
 	@field_validator("parameter", mode="before")
 	@classmethod

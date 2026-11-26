@@ -176,7 +176,10 @@ export default function UploadPage() {
         throw new Error("The analysis service did not return a job ID.");
       }
 
-      let completedJob;
+      let completedJob = job.status === "completed" ? job.result : null;
+      if (job.status === "completed" && !completedJob) {
+        throw new Error("The analysis job completed without returning a result.");
+      }
       while (!completedJob) {
         await new Promise((resolve) => setTimeout(resolve, 800));
         const status = await requestJson(

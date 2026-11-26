@@ -29,14 +29,19 @@ between API instances. Signed-in jobs can only be polled by their owner.
 
 The completed `result.analysis.parameters` contains each extracted measurement
 and its classification. The score is unavailable unless at least three values
-can be scored. Supported parameter names include pH, TDS, turbidity, total
-hardness, chloride, fluoride, nitrate, and iron.
+can be scored. Recognized names include pH, TDS, turbidity, total hardness,
+chloride, fluoride, nitrate, iron, sulphate, cadmium, arsenic, lead, copper,
+total coliform, and residual chlorine. `ND` and `NR` readings are retained in
+`reported_value`. Parameters without configured standards are returned with
+status `unavailable` and are not included in the water-quality score.
 
-The endpoint extracts embedded text and uses Tesseract OCR for PDF pages without
-embedded text and for uploaded images. Install the Tesseract executable on the
-backend host in addition to installing `backend/requirements.txt`. Tesseract
-must be on `PATH`, or set `OCR_TESSERACT_CMD` in the backend environment to its
-executable path. The optional `OCR_LANGUAGE` setting defaults to `eng` and
+The endpoint extracts selectable PDF text and also OCRs dominant embedded scan
+images, so a small amount of selectable text does not prevent table OCR. It uses
+Tesseract for scanned PDF pages and uploaded images. Install the Tesseract
+executable on the backend host in addition to installing
+`backend/requirements.txt`. Tesseract must be on `PATH`, or set
+`OCR_TESSERACT_CMD` in the backend environment to its executable path. The
+optional `OCR_LANGUAGE` setting defaults to `eng` and
 requires the corresponding Tesseract language data to be installed; `OCR_DPI`
 controls scanned-page rendering and defaults to `200`. If the OCR executable
 or language data is unavailable, the job fails with an OCR error.
@@ -44,7 +49,9 @@ Uploads are limited to 20 MiB, 20 PDF pages, and images up to 8,000 pixels on
 either side and 25 megapixels total. OCR subprocesses are limited to 20 seconds
 per recognition call. These limits can be adjusted with `MAX_UPLOAD_SIZE_BYTES`,
 `MAX_PDF_PAGES`, `MAX_IMAGE_DIMENSION_PX`, `MAX_IMAGE_PIXELS`,
-`OCR_TIMEOUT_SECONDS`, and `MAX_CONCURRENT_UPLOADS`. The Redis queue accepts up
+`OCR_TIMEOUT_SECONDS`, and `MAX_CONCURRENT_UPLOADS`. Each Tesseract recognition
+call is subject to `OCR_TIMEOUT_SECONDS`; table-aware image OCR may use multiple
+calls for one upload. The Redis queue accepts up
 to `MAX_QUEUED_ANALYSIS_JOBS` waiting jobs (default 25); add worker processes to
 increase active analysis concurrency. Requests exceeding upload size or
 page/image limits return `413 Payload Too Large`; a full queue returns
@@ -120,6 +127,35 @@ and status must survive a Redis restart. Use a private Redis endpoint, preferabl
 TLS for remote connections. Job records retain uploaded bytes for their result
 retention period, so configure Redis access and retention with that data lifetime
 in mind.
+
+On native Windows, `python -m app.worker` uses RQ's `SimpleWorker` to avoid
+the unsupported `os.wait4` work-horse monitor. It processes jobs in the worker
+process but does not start RQ's scheduled-retry scheduler; run the worker on
+Linux (including WSL or Render) when automatic delayed retries are needed.
+
+### Render deployment
+
+Use Render's Docker runtime with `backend/Dockerfile` and Docker context
+`backend`. The image installs the native Tesseract executable and English
+language data; `pytesseract` alone is not enough to perform OCR.
+
+Deploy two services from the same repository and branch using that Dockerfile:
+
+- **Web Service** (root directory `backend`): build with
+  the Dockerfile; start with
+  `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
+- **Background Worker** (root directory `backend`): build with
+  the same Dockerfile; start with `python -m app.worker`.
+
+Configure both services to use the same `REDIS_URL` and
+`ANALYSIS_QUEUE_NAME` (default `report-analysis`). The worker also needs the
+MongoDB settings and OCR configuration used by the API. Use a Redis connection
+URL (`redis://` or `rediss://`), not a provider's HTTPS REST endpoint. If Redis
+is reachable but no worker is listening to the analysis queue, the API processes
+the report in-process and returns the completed result immediately. This keeps
+uploads usable but does not provide durable queue status across API restarts or
+multiple API instances; configure a worker connected to the same Redis URL and
+queue for durable job processing.
 
 Explanations use local rule-based formatting; they do not require Ollama, a
 model download, or a hosted AI service. The explanation describes only the

@@ -11,7 +11,7 @@ def extract_pdf_text(
 	pdf_data: bytes,
 	ocr_provider: OCRProvider = tesseract_ocr,
 ) -> dict[str, Any]:
-	"""Extract embedded text and use OCR on pages without embedded text."""
+	"""Extract embedded text and OCR dominant scanned images on each page."""
 	if not pdf_data:
 		raise ValueError("PDF data is empty")
 
@@ -25,10 +25,13 @@ def extract_pdf_text(
 		pages = []
 		for page in document:
 			text = page.get_text("text").strip()
-			if not text:
-				image_data = _embedded_scan_image(document, page)
-				if image_data is None:
-					image_data = page.get_pixmap(dpi=settings.ocr_dpi).tobytes("png")
+			image_data = _embedded_scan_image(document, page)
+			if image_data is not None:
+				ocr_text = extract_text_from_image(image_data, ocr_provider).strip()
+				if ocr_text and ocr_text not in text:
+					text = "\n".join(part for part in (text, ocr_text) if part)
+			elif not text:
+				image_data = page.get_pixmap(dpi=settings.ocr_dpi).tobytes("png")
 				text = extract_text_from_image(image_data, ocr_provider).strip()
 			pages.append(text)
 	return {"extracted_text": "\n\n".join(pages), "page_count": page_count, "pages": pages}

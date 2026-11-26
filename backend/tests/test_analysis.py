@@ -33,6 +33,20 @@ def test_missing_values_are_unavailable_not_guessed() -> None:
 	assert classify_value(None, STANDARDS["pH"]) == "unavailable"
 
 
+def test_unstandardized_analytes_keep_their_values_but_are_not_assessed() -> None:
+	result = analyze_parameters(
+		[
+			SimpleNamespace(parameter="Sulphate", value=26.8, unit=""),
+			SimpleNamespace(parameter="Cadmium", value=None, unit="", reported_value="ND"),
+		]
+	)
+
+	assert [item["status"] for item in result["parameters"]] == ["unavailable", "unavailable"]
+	assert result["parameters"][0]["value"] == 26.8
+	assert result["parameters"][1]["reported_value"] == "ND"
+	assert result["overall_score"] is None
+
+
 def test_all_supported_parameters_standards_and_limits() -> None:
 	expected_params = [
 		("pH", "", 6.5, 8.5, None, None),

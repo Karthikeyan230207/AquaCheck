@@ -103,11 +103,6 @@
   outline-offset: 3px;
 }
 
-.uploadForm:focus-within .fileLabel {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
-
 .submitButton {
   align-self: center;
   min-height: 46px;
@@ -179,10 +174,10 @@
   line-height: 1.5;
 }
 
-.saveNotice a {
+.saveNotice a,
+.gateActions a {
   font-weight: 750;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 
 .saveNotice p {

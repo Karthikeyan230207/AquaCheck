@@ -16,9 +16,21 @@ _PARAMETER_ALIASES = {
 	"Fluoride": ("fluoride", "fluor ide", "f-", "f"),
 	"Nitrate": ("nitrate", "itrate", "no3", "no₃"),
 	"Iron": ("iron", "fe"),
+	"Sulphate": ("sulphate", "sulfate"),
+	"Cadmium": ("cadmium",),
+	"Arsenic": ("arsenic", "senic"),
+	"Lead": ("lead",),
+	"Copper": ("copper", "as cu"),
+	"Total Coliform": ("total coliform", "coliform"),
+	"Residual Chlorine": ("total residual chlorine", "residual chlorine", "total residual", "chlorine"),
 }
 _NUMBER_PATTERN = r"([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))"
 _NUMBER_RE = re.compile(_NUMBER_PATTERN)
+_RESULT_PATTERN = rf"(?:{_NUMBER_PATTERN}|(ND|NR))"
+_END_RESULT_PATTERN = re.compile(
+	rf"\bend[^\w\d+-]{{0,4}}(?:\r?\n[^\w\d+-]{{0,4}})?{_RESULT_PATTERN}",
+	re.IGNORECASE,
+)
 _UNIT_PATTERN = r"\s*(mg\s*/\s*L|µg\s*/\s*L|μg\s*/\s*L|ug\s*/\s*L|mg\s*/\s*dL|ppm|NTU)?"
 _TABLE_HEADER = (
 	"parameter",
@@ -29,9 +41,10 @@ _TABLE_HEADER = (
 	"max",
 	"status",
 )
+_RESULT_TABLE_HEADER = ("parameter", "unit", "result", "reference min", "reference max")
 
 
-def parse_parameters(text: str) -> list[dict[str, float | str]]:
+def parse_parameters(text: str) -> list[dict[str, float | str | None]]:
 	"""Parse explicitly labelled numeric values; absent values are omitted."""
 	if not text:
 		return []
@@ -59,7 +72,7 @@ def parse_parameters(text: str) -> list[dict[str, float | str]]:
 				None,
 			)
 			if value_index is not None:
-				table_parameters: list[dict[str, float | str]] = []
+				table_parameters: list[dict[str, float | str | None]] = []
 				for cells in delimited_rows[header_index + 1 :]:
 					if len(cells) <= value_index:
 						continue
@@ -76,7 +89,7 @@ def parse_parameters(text: str) -> list[dict[str, float | str]]:
 						),
 						None,
 					)
-					value_match = re.fullmatch(_NUMBER_PATTERN, cells[value_index].strip())
+					value_match = re.fullmatch(_RESULT_PATTERN, cells[value_index].strip(), re.IGNORECASE)
 					if canonical_name is None or value_match is None:
 						continue
 					unit_index = next(
@@ -90,13 +103,18 @@ def parse_parameters(text: str) -> list[dict[str, float | str]]:
 					)
 					if unit == "-":
 						unit = ""
-					table_parameters.append(
-						{
-							"parameter": canonical_name,
-							"value": float(value_match.group(1).replace(",", ".")),
-							"unit": unit,
-						}
-					)
+					row: dict[str, float | str | None] = {
+						"parameter": canonical_name,
+						"value": (
+							float(value_match.group(1).replace(",", "."))
+							if value_match.group(1) is not None
+							else None
+						),
+						"unit": unit,
+					}
+					if value_match.group(2) is not None:
+						row["reported_value"] = value_match.group(2).upper()
+					table_parameters.append(row)
 				if table_parameters:
 					return table_parameters
 
@@ -114,7 +132,7 @@ def parse_parameters(text: str) -> list[dict[str, float | str]]:
 		None,
 	)
 	if header_start is not None:
-		table_parameters: list[dict[str, float | str]] = []
+		table_parameters: list[dict[str, float | str | None]] = []
 		for index in range(header_start + len(_TABLE_HEADER), len(lines) - 4):
 			row_name = lines[index].casefold()
 			canonical_name = next(
@@ -133,44 +151,101 @@ def parse_parameters(text: str) -> list[dict[str, float | str]]:
 				continue
 
 			average = lines[index + 4]
-			average_match = re.fullmatch(_NUMBER_PATTERN, average)
+			average_match = re.fullmatch(_RESULT_PATTERN, average, re.IGNORECASE)
 			if average_match is None:
 				continue
 			unit = "" if lines[index + 1] == "-" else re.sub(r"\s+", "", lines[index + 1])
-			table_parameters.append(
-				{
-					"parameter": canonical_name,
-					"value": float(average_match.group(1).replace(",", ".")),
-					"unit": unit,
-				}
-			)
+			row: dict[str, float | str | None] = {
+				"parameter": canonical_name,
+				"value": (
+					float(average_match.group(1).replace(",", "."))
+					if average_match.group(1) is not None
+					else None
+				),
+				"unit": unit,
+			}
+			if average_match.group(2) is not None:
+				row["reported_value"] = average_match.group(2).upper()
+			table_parameters.append(row)
 		if table_parameters:
 			return table_parameters
 
-	found: list[dict[str, float | str]] = []
+	result_header_start = next(
+		(
+			index
+			for index in range(len(lines) - len(_RESULT_TABLE_HEADER) + 1)
+			if tuple(line.casefold() for line in lines[index : index + len(_RESULT_TABLE_HEADER)])
+			== _RESULT_TABLE_HEADER
+		),
+		None,
+	)
+	if result_header_start is not None:
+		table_lines = [line for line in lines[result_header_start + len(_RESULT_TABLE_HEADER) :] if line]
+		table_parameters: list[dict[str, float | str | None]] = []
+		for index, row_name in enumerate(table_lines):
+			canonical_name = next(
+				(
+					name
+					for name, aliases in _PARAMETER_ALIASES.items()
+					if any(
+						row_name.casefold() == alias.casefold()
+						or row_name.casefold().startswith(alias.casefold() + " (")
+						for alias in aliases
+					)
+				),
+				None,
+			)
+			if canonical_name is None or index + 3 >= len(table_lines):
+				continue
+
+			unit, result = table_lines[index + 1 : index + 3]
+			value_match = re.fullmatch(_RESULT_PATTERN, result, re.IGNORECASE)
+			if value_match is None:
+				continue
+			row: dict[str, float | str | None] = {
+				"parameter": canonical_name,
+				"value": (
+					float(value_match.group(1).replace(",", "."))
+					if value_match.group(1) is not None
+					else None
+				),
+				"unit": "" if unit == "-" else re.sub(r"\s+", "", unit),
+			}
+			if value_match.group(2) is not None:
+				row["reported_value"] = value_match.group(2).upper()
+			table_parameters.append(row)
+		if table_parameters:
+			return table_parameters
+
+	found: list[dict[str, float | str | None]] = []
 	for canonical_name, aliases in _PARAMETER_ALIASES.items():
 		for alias in aliases:
 			pattern = re.compile(
 				rf"(?<![A-Za-z]){re.escape(alias)}(?![A-Za-z])"
 				rf"(?:\s*[:=|]\s*|\s+-\s+)?\s*"
-				rf"{_NUMBER_PATTERN}{_UNIT_PATTERN}",
+				rf"{_RESULT_PATTERN}{_UNIT_PATTERN}",
 				re.IGNORECASE,
 			)
 			match = pattern.search(text)
 			if match:
-				unit = re.sub(r"\s+", "", match.group(2) or "")
-				found.append(
-					{
-						"parameter": canonical_name,
-						"value": float(match.group(1).replace(",", ".")),
-						"unit": unit,
-					}
-				)
+				unit = re.sub(r"\s+", "", match.group(3) or "")
+				row: dict[str, float | str | None] = {
+					"parameter": canonical_name,
+					"value": (
+						float(match.group(1).replace(",", "."))
+						if match.group(1) is not None
+						else None
+					),
+					"unit": unit,
+				}
+				if match.group(2) is not None:
+					row["reported_value"] = match.group(2).upper()
+				found.append(row)
 				break
 	return found
 
 
-def _parse_raw_end_rows(text: str) -> list[dict[str, float | str]]:
+def _parse_raw_end_rows(text: str) -> list[dict[str, float | str | None]]:
 	"""Parse OCR'd tables where each parameter has separate Raw and End readings."""
 	label_matches: list[tuple[int, int, str]] = []
 	for canonical_name, aliases in _PARAMETER_ALIASES.items():
@@ -186,9 +261,9 @@ def _parse_raw_end_rows(text: str) -> list[dict[str, float | str]]:
 			)
 
 	label_matches.sort()
-	rows: list[dict[str, float | str]] = []
+	rows: list[dict[str, float | str | None]] = []
 	seen: set[str] = set()
-	for index, (_, end, canonical_name) in enumerate(label_matches):
+	for index, (start, end, canonical_name) in enumerate(label_matches):
 		if canonical_name in seen:
 			continue
 		next_label = next(
@@ -201,30 +276,46 @@ def _parse_raw_end_rows(text: str) -> list[dict[str, float | str]]:
 		)
 		row_text = text[end:next_label]
 		row_context = row_text[:120]
-		end_match = re.search(
-			rf"\bend\b[^\d+-]{{0,24}}{_NUMBER_PATTERN}",
-			row_context,
-			re.IGNORECASE,
-		)
-		if end_match is None:
+		end_match = _END_RESULT_PATTERN.search(row_context)
+		if end_match is not None:
+			value_text = end_match.group(1)
+			reported_value = end_match.group(2)
+		else:
 			raw_marker = re.search(r"\braw\b", row_context, re.IGNORECASE)
 			raw_values = (
-				list(_NUMBER_RE.finditer(row_context[raw_marker.end() :]))
+				list(re.finditer(_RESULT_PATTERN, row_context[raw_marker.end() :], re.IGNORECASE))
 				if raw_marker is not None
 				else []
 			)
-			value_text = raw_values[-1].group(1) if raw_values else None
-		else:
-			value_text = end_match.group(1)
+			raw_result = raw_values[-1] if raw_values else None
+			value_text = raw_result.group(1) if raw_result is not None else None
+			reported_value = raw_result.group(2) if raw_result is not None else None
 
-		if value_text is None:
+		if value_text is None and reported_value is None:
+			previous_label_end = next(
+				(
+					previous_end
+					for _, previous_end, previous_name in reversed(label_matches[:index])
+					if previous_name != canonical_name
+				),
+				0,
+			)
+			previous_context = text[max(previous_label_end, start - 120) : start]
+			previous_end_matches = list(_END_RESULT_PATTERN.finditer(previous_context))
+			if previous_end_matches:
+				previous_result = previous_end_matches[-1]
+				value_text = previous_result.group(1)
+				reported_value = previous_result.group(2)
+
+		if value_text is None and reported_value is None:
 			continue
-		rows.append(
-			{
-				"parameter": canonical_name,
-				"value": float(value_text.replace(",", ".")),
-				"unit": "",
-			}
-		)
+		row: dict[str, float | str | None] = {
+			"parameter": canonical_name,
+			"value": float(value_text.replace(",", ".")) if value_text is not None else None,
+			"unit": "",
+		}
+		if reported_value is not None:
+			row["reported_value"] = reported_value.upper()
+		rows.append(row)
 		seen.add(canonical_name)
 	return rows

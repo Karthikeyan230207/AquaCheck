@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import fitz
 import pytest
+from redis.exceptions import TimeoutError as RedisTimeoutError
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -103,8 +104,16 @@ class FakeReportsCollection:
 
 
 @pytest.fixture(autouse=True)
-def clear_auth_overrides():
+def clear_auth_overrides(monkeypatch):
+	def unavailable_redis_connection():
+		raise RuntimeError("REDIS_URL is not configured for API tests.")
+
 	app.dependency_overrides.clear()
+	monkeypatch.setattr(
+		report_job_service,
+		"get_redis_connection",
+		unavailable_redis_connection,
+	)
 	yield
 	app.dependency_overrides.clear()
 
@@ -280,6 +289,121 @@ def test_analyze_rejects_when_worker_pool_is_full(monkeypatch) -> None:
 
 	assert response.status_code == 429
 	assert response.headers["retry-after"] == "1"
+
+
+def test_analyze_falls_back_when_no_queue_worker_is_connected(monkeypatch) -> None:
+	connection = object()
+	queue = SimpleNamespace(count=0)
+	monkeypatch.setattr(report_job_service, "get_redis_connection", lambda: connection)
+	monkeypatch.setattr(report_job_service, "get_analysis_queue", lambda _: queue)
+	monkeypatch.setattr(
+		report_job_service.Worker,
+		"count",
+		lambda **_kwargs: 0,
+	)
+	document = fitz.open()
+	page = document.new_page()
+	page.insert_text((72, 72), "pH: 7.0\nTDS: 320 mg/L\nIron: 0.2 mg/L")
+	pdf_data = document.tobytes()
+	document.close()
+
+	response = client.post(
+		"/api/reports/analyze",
+		files={"file": ("sample.pdf", pdf_data, "application/pdf")},
+	)
+
+	assert response.status_code == 202
+	result = response.json()["result"]
+	assert response.json()["status"] == "completed"
+	assert [item["parameter"] for item in result["extracted_parameters"]] == [
+		"pH",
+		"TDS",
+		"Iron",
+	]
+
+
+def test_analyze_falls_back_when_redis_worker_check_times_out(monkeypatch) -> None:
+	connection = object()
+	queue = SimpleNamespace(count=0)
+	monkeypatch.setattr(report_job_service, "get_redis_connection", lambda: connection)
+	monkeypatch.setattr(report_job_service, "get_analysis_queue", lambda _: queue)
+
+	def timeout_worker_check(**_kwargs):
+		raise RedisTimeoutError("Redis connection timed out")
+
+	monkeypatch.setattr(report_job_service.Worker, "count", timeout_worker_check)
+	document = fitz.open()
+	page = document.new_page()
+	page.insert_text(
+		(72, 72),
+		"""\
+Parameter
+Unit
+Result
+Reference Min
+Reference Max
+pH
+-
+7.2
+6.5
+8.5
+TDS
+mg/L
+180
+0
+500
+Turbidity
+NTU
+0.8
+0
+1
+Total Hardness
+mg/L
+120
+0
+200
+Chloride
+mg/L
+80
+0
+250
+Fluoride
+mg/L
+0.7
+0
+1.0
+Nitrate
+mg/L
+8
+0
+45
+Iron
+mg/L
+0.1
+0
+0.3
+""",
+	)
+	pdf_data = document.tobytes()
+	document.close()
+
+	response = client.post(
+		"/api/reports/analyze",
+		files={"file": ("water_sample_report_A.pdf", pdf_data, "application/pdf")},
+	)
+
+	assert response.status_code == 202
+	result = response.json()["result"]
+	assert [item["parameter"] for item in result["extracted_parameters"]] == [
+		"pH",
+		"TDS",
+		"Turbidity",
+		"Total Hardness",
+		"Chloride",
+		"Fluoride",
+		"Nitrate",
+		"Iron",
+	]
 
 
 def test_report_analysis_extracts_and_analyzes_pdf_measurements() -> None:

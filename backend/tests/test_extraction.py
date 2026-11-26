@@ -13,6 +13,7 @@ from app.extraction.ocr_engine import (
 	extract_text_from_scanned_pdf,
 )
 from app.extraction.pdf_extractor import extract_pdf_text
+from app.schemas.parameter import WaterParameter
 
 
 def test_pdf_extraction_returns_page_text_and_page_count() -> None:
@@ -52,6 +53,23 @@ def test_parameter_parser_handles_common_ocr_separators_and_decimal_commas(
 ) -> None:
 	assert parse_parameters(text) == [
 		{"parameter": "pH", "value": expected_value, "unit": ""},
+	]
+
+
+def test_parameter_parser_preserves_nd_and_nr_in_key_value_and_delimited_rows() -> None:
+	assert parse_parameters("Cadmium: ND\nArsenic: NR") == [
+		{"parameter": "Cadmium", "value": None, "unit": "", "reported_value": "ND"},
+		{"parameter": "Arsenic", "value": None, "unit": "", "reported_value": "NR"},
+	]
+	assert parse_parameters(
+		"Parameter | Unit | Result\nCadmium | mg/L | ND"
+	) == [
+		{
+			"parameter": "Cadmium",
+			"value": None,
+			"unit": "mg/L",
+			"reported_value": "ND",
+		},
 	]
 
 
@@ -116,6 +134,71 @@ End
 		{"parameter": "Fluoride", "value": 1.03, "unit": ""},
 		{"parameter": "TDS", "value": 390.0, "unit": ""},
 		{"parameter": "Nitrate", "value": 5.6, "unit": ""},
+	]
+
+
+def test_parameter_parser_extracts_flattened_result_reference_table() -> None:
+	text = """\
+WATER QUALITY TEST REPORT
+Report ID: AQC-2026-1042
+MEASURED PARAMETERS
+Parameter
+Unit
+Result
+Reference Min
+Reference Max
+pH
+-
+7.2
+6.5
+8.5
+TDS
+mg/L
+180
+0
+500
+Turbidity
+NTU
+0.8
+0
+1
+Total Hardness
+mg/L
+120
+0
+200
+Chloride
+mg/L
+80
+0
+250
+Fluoride
+mg/L
+0.7
+0
+1.0
+Nitrate
+mg/L
+8
+0
+45
+Iron
+mg/L
+0.1
+0
+0.3
+Notes: synthetic dataset
+"""
+
+	assert parse_parameters(text) == [
+		{"parameter": "pH", "value": 7.2, "unit": ""},
+		{"parameter": "TDS", "value": 180.0, "unit": "mg/L"},
+		{"parameter": "Turbidity", "value": 0.8, "unit": "NTU"},
+		{"parameter": "Total Hardness", "value": 120.0, "unit": "mg/L"},
+		{"parameter": "Chloride", "value": 80.0, "unit": "mg/L"},
+		{"parameter": "Fluoride", "value": 0.7, "unit": "mg/L"},
+		{"parameter": "Nitrate", "value": 8.0, "unit": "mg/L"},
+		{"parameter": "Iron", "value": 0.1, "unit": "mg/L"},
 	]
 
 
@@ -250,6 +333,48 @@ def test_tesseract_ocr_recovers_pH_label_from_left_column(monkeypatch) -> None:
 	assert parse_parameters(text)[0] == {"parameter": "pH", "value": 7.5, "unit": ""}
 
 
+def test_tesseract_ocr_adds_row_crops_for_ruled_tables(monkeypatch) -> None:
+	image_buffer = BytesIO()
+	image = Image.new("RGB", (200, 120), "white")
+	draw = ImageDraw.Draw(image)
+	for y in (30, 60, 90):
+		draw.line((0, y, 199, y), fill="black")
+	image.save(image_buffer, format="PNG")
+
+	def image_to_string(_image, **kwargs):
+		config = kwargs.get("config", "")
+		if "tessedit_char_whitelist" in config:
+			return "1.5\nND"
+		if "--psm 6" in config:
+			return "Copper\nRaw\n1.5\nEnd\nND"
+		return "pH: 7.2"
+
+	pytesseract = SimpleNamespace(
+		pytesseract=SimpleNamespace(
+			tesseract_cmd="",
+			TesseractNotFoundError=RuntimeError,
+			TesseractError=RuntimeError,
+		),
+		image_to_string=image_to_string,
+	)
+	original_import_module = ocr_engine.import_module
+
+	def import_with_table_ocr(name: str, package: str | None = None):
+		if name == "pytesseract":
+			return pytesseract
+		return original_import_module(name, package)
+
+	monkeypatch.setattr(ocr_engine, "import_module", import_with_table_ocr)
+
+	text = ocr_engine.tesseract_ocr(image_buffer.getvalue())
+
+	assert "Copper" in text
+	assert "End\nND" in text
+	assert parse_parameters("Copper\nRaw\n1.5\nEnd\nND") == [
+		{"parameter": "Copper", "value": None, "unit": "", "reported_value": "ND"},
+	]
+
+
 def test_tesseract_ocr_raises_timeout_error(monkeypatch) -> None:
 	image_buffer = BytesIO()
 	Image.new("RGB", (20, 20), "white").save(image_buffer, format="PNG")
@@ -334,6 +459,94 @@ def test_pdf_extraction_uses_original_dominant_scanned_image() -> None:
 
 	assert seen_images == [expected_embedded_image]
 	assert result["pages"] == ["pH\nRaw\n7.5"]
+
+
+def test_pdf_extraction_ocr_combines_scanned_table_with_selectable_text() -> None:
+	source_image = Image.new("RGB", (300, 500), "white")
+	ImageDraw.Draw(source_image).text((30, 30), "Water report", fill="black")
+	image_buffer = BytesIO()
+	source_image.save(image_buffer, format="PNG")
+
+	document = fitz.open()
+	page = document.new_page(width=595, height=842)
+	page.insert_image(
+		fitz.Rect(160, 0, 435, 842),
+		stream=image_buffer.getvalue(),
+		keep_proportion=False,
+	)
+	page.insert_text((40, 100), "pH: 7.2")
+	pdf_data = document.tobytes()
+	document.close()
+	seen_images: list[bytes] = []
+
+	def provider(image_data: bytes) -> str:
+		seen_images.append(image_data)
+		return "TDS: 320 mg/L\nNitrate: 5.6 mg/L"
+
+	result = extract_pdf_text(pdf_data, provider)
+	parameters = parse_parameters(result["extracted_text"])
+
+	assert len(seen_images) == 1
+	assert "pH: 7.2" in result["pages"][0]
+	assert "TDS: 320 mg/L" in result["pages"][0]
+	assert {item["parameter"]: item["value"] for item in parameters} == {
+		"pH": 7.2,
+		"TDS": 320.0,
+		"Nitrate": 5.6,
+	}
+
+
+def test_parameter_parser_extracts_extended_raw_end_values_and_markers() -> None:
+	text = """\
+Sulphate (as SO4)
+Raw
+32.7
+End
+26.8
+Cadmium (as Cd)
+Raw
+NR
+End
+ND
+Arsenic (as As)
+Raw
+ND
+End
+ND
+Lead (as Pb)
+Raw
+0.01
+End
+0.01
+Copper (as Cu)
+Raw
+1.5
+End
+ND
+Total Coliform
+Raw
+36
+End
+28
+Total Residual Chlorine
+Raw
+ND
+End
+ND
+"""
+
+	assert parse_parameters(text) == [
+		{"parameter": "Sulphate", "value": 26.8, "unit": ""},
+		{"parameter": "Cadmium", "value": None, "unit": "", "reported_value": "ND"},
+		{"parameter": "Arsenic", "value": None, "unit": "", "reported_value": "ND"},
+		{"parameter": "Lead", "value": 0.01, "unit": ""},
+		{"parameter": "Copper", "value": None, "unit": "", "reported_value": "ND"},
+		{"parameter": "Total Coliform", "value": 28.0, "unit": ""},
+		{"parameter": "Residual Chlorine", "value": None, "unit": "", "reported_value": "ND"},
+	]
+	assert WaterParameter.model_validate(
+		{"parameter": "Cadmium", "value": None, "unit": "", "reported_value": "ND"}
+	).reported_value == "ND"
 
 
 def test_real_sample_pdf_extraction_and_parsing() -> None:

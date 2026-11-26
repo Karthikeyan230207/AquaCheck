@@ -20,6 +20,7 @@ def analyze_parameters(parameters: Sequence[Any]) -> dict[str, Any]:
 				"parameter": parameter,
 				"value": value,
 				"unit": unit,
+				"reported_value": getattr(item, "reported_value", None),
 				"status": status,
 				"reference_minimum": standard.minimum if standard else None,
 				"reference_maximum": standard.maximum if standard else None,

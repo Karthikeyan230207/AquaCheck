@@ -599,7 +599,9 @@ export default function ReportInsights({
                   ? "Outside range"
                   : isAttention
                     ? "Review"
-                    : "Not measured";
+                    : param.value != null || param.reported_value
+                      ? "Not assessed"
+                      : "Not measured";
 
               return (
                 <div
@@ -649,7 +651,7 @@ export default function ReportInsights({
                       <span className={styles.paramValueLabel}>Your Reading</span>
                       <div className={styles.paramValueNumberWrap}>
                         <strong className={styles.paramValueBig}>
-                          {param.value != null ? param.value : "—"}
+                          {param.value != null ? param.value : param.reported_value || "—"}
                         </strong>
                         <span className={styles.paramValueUnit}>{param.unit || ""}</span>
                       </div>
@@ -757,7 +759,9 @@ export default function ReportInsights({
                         <strong>{param.parameter}</strong>
                       </td>
                       <td>
-                        {param.value != null ? `${param.value} ${param.unit}` : "Unavailable"}
+                        {param.value != null
+                          ? `${param.value} ${param.unit}`
+                          : param.reported_value || "Unavailable"}
                       </td>
                       <td>
                         {formatRange(

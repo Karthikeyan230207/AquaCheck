@@ -112,6 +112,103 @@ def tesseract_ocr(image_data: bytes) -> str:
 				)
 				if re.search(r"^\s*pH\s*$", label_text, re.IGNORECASE | re.MULTILINE):
 					text = f"pH\n{text}"
+			if len(line_rows) >= 3:
+				line_bands: list[list[int]] = []
+				for y in line_rows:
+					if not line_bands or y > line_bands[-1][-1] + 1:
+						line_bands.append([y])
+					else:
+						line_bands[-1].append(y)
+				boundaries = [round(sum(band) / len(band)) for band in line_bands]
+				scale_y = ocr_image.height / height
+				table_rows = []
+				for top, bottom in zip(boundaries, boundaries[1:]):
+					if not 24 <= bottom - top <= 80:
+						continue
+					row_top = round((top + 2) * scale_y)
+					row_bottom = round((bottom - 1) * scale_y)
+					row_crop = ocr_image.crop(
+						(
+							0,
+							row_top,
+							ocr_image.width,
+							row_bottom,
+						)
+					)
+					row_text = pytesseract.image_to_string(
+						row_crop,
+						lang=settings.ocr_language,
+						config="--oem 3 --psm 6",
+						timeout=settings.ocr_timeout_seconds,
+					).strip()
+					if re.search(
+						r"\bend[^\w\d+-]{0,4}(?:\r?\n[^\w\d+-]{0,4})?(?:\d|[.,]\d|nd\b|nr\b)",
+						row_text,
+						re.IGNORECASE,
+					) is None:
+						extended_crop = ocr_image.crop(
+							(
+								0,
+								row_top,
+								ocr_image.width,
+								min(ocr_image.height, round((bottom + 8) * scale_y)),
+							)
+						)
+						extended_text = pytesseract.image_to_string(
+							extended_crop,
+							lang=settings.ocr_language,
+							config="--oem 3 --psm 6",
+							timeout=settings.ocr_timeout_seconds,
+						).strip()
+						if extended_text:
+							row_text = extended_text
+					end_result = re.search(
+						r"\bend[^\w\d+-]{0,4}(?:\r?\n[^\w\d+-]{0,4})?(?:([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\b|(nd|nr)\b)",
+						row_text,
+						re.IGNORECASE,
+					)
+					end_number = end_result.group(1) if end_result is not None else None
+					refine_value = (
+						end_result is None
+						and re.search(r"\braw\b", row_text, re.IGNORECASE) is not None
+					) or (
+						end_number is not None
+						and len(re.sub(r"\D", "", end_number)) >= 3
+					)
+					if refine_value:
+						value_crop = ocr_image.crop(
+							(
+								round(ocr_image.width * 0.72),
+								row_top,
+								ocr_image.width,
+								min(ocr_image.height, round((bottom + 8) * scale_y)),
+							)
+						)
+						value_text = pytesseract.image_to_string(
+							value_crop,
+							lang=settings.ocr_language,
+							config="--oem 3 --psm 11 -c tessedit_char_whitelist=0123456789.,NDNR",
+							timeout=settings.ocr_timeout_seconds,
+						)
+						value_tokens = re.findall(
+							r"(?<![A-Za-z0-9])(?:[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)|ND|NR)(?![A-Za-z0-9])",
+							value_text,
+							re.IGNORECASE,
+						)
+						if len(value_tokens) >= 2:
+							if end_result is None:
+								row_text = f"{row_text}\nEnd\n{value_tokens[1]}"
+							else:
+								row_text = (
+									row_text[: end_result.start(1)]
+									+ value_tokens[1]
+									+ row_text[end_result.end(1) :]
+								)
+					if row_text:
+						table_rows.append(row_text)
+				if table_rows:
+					table_text = "\n\n".join(table_rows)
+					text = f"{table_text}\n\n{text}"
 			return text
 	except (image_module.UnidentifiedImageError, OSError) as error:
 		raise ValueError("The uploaded image is not readable") from error

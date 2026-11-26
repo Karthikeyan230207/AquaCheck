@@ -3,14 +3,13 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib import import_module
 import logging
-from threading import RLock
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, RLock
 from typing import Literal
 from uuid import uuid4
 
 from redis import Redis
 from redis.exceptions import RedisError
-from rq import Queue, Retry, get_current_job
+from rq import Queue, Retry, Worker, get_current_job
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
 
@@ -124,8 +123,6 @@ def submit_analysis_job(
 		try:
 			connection = get_redis_connection()
 			queue = get_analysis_queue(connection)
-			if queue.count >= settings.max_queued_analysis_jobs:
-				raise AnalysisJobCapacityError("The report analysis queue is full.")
 		except (RedisError, RuntimeError, ValueError):
 			return _submit_in_memory_job(
 				resolved_job_id,
@@ -133,6 +130,42 @@ def submit_analysis_job(
 				worker,
 				*arguments,
 			)
+		try:
+			worker_count = Worker.count(connection=connection, queue=queue)
+		except RedisError as error:
+			logger.warning(
+				"Redis worker check failed; processing report in process (%s)",
+				type(error).__name__,
+			)
+			return _submit_in_memory_job(
+				resolved_job_id,
+				owner_id,
+				worker,
+				*arguments,
+			)
+		if worker_count == 0:
+			logger.warning("No report-analysis worker is registered; processing report in process")
+			return _submit_in_memory_job(
+				resolved_job_id,
+				owner_id,
+				worker,
+				*arguments,
+			)
+		try:
+			queued_job_count = queue.count
+		except RedisError as error:
+			logger.warning(
+				"Redis queue check failed; processing report in process (%s)",
+				type(error).__name__,
+			)
+			return _submit_in_memory_job(
+				resolved_job_id,
+				owner_id,
+				worker,
+				*arguments,
+			)
+		if queued_job_count >= settings.max_queued_analysis_jobs:
+			raise AnalysisJobCapacityError("The report analysis queue is full.")
 
 		job = queue.enqueue_call(
 			func=_execute_analysis_job,
